@@ -416,6 +416,18 @@
     $('programProjectSelect').addEventListener('change', () => { defectJqlManuallyEdited = false; Form.updateAutoDefectJql(false, projectDefectTypes); });
     $('applicationFilterSelect').addEventListener('change', () => { defectJqlManuallyEdited = false; Form.updateAutoDefectJql(false, projectDefectTypes); });
     $('loadCyclesBtn').addEventListener('click', handleLoadCycles);
+    $('selectAllCyclesBtn').addEventListener('click', () => {
+      document.querySelectorAll('.cycle-item:not(.hidden) .cycle-checkbox').forEach(cb => { cb.checked = true; });
+    });
+    $('clearAllCyclesBtn').addEventListener('click', () => {
+      document.querySelectorAll('.cycle-item:not(.hidden) .cycle-checkbox').forEach(cb => { cb.checked = false; });
+    });
+    $('cycleSearchInput').addEventListener('input', e => {
+      const q = e.target.value.trim().toLowerCase();
+      document.querySelectorAll('.cycle-item').forEach(item => {
+        item.classList.toggle('hidden', Boolean(q && !item.textContent.toLowerCase().includes(q)));
+      });
+    });
     $('zephyrSourceMode').addEventListener('change', () => {
       const mode = $('zephyrSourceMode').value;
       $('cyclesSourceBox').classList.toggle('hidden', mode !== 'cycles');

@@ -67,22 +67,22 @@ window.ReportRenderer = (function () {
     return `
       <div style="${FONT}font-size:11.5px;font-weight:bold;text-decoration:underline;color:#111827;margin:14px 0 4px 0;">Defects Summary:</div>
       <div style="${FONT}font-size:11px;font-weight:bold;color:#111827;margin:0 0 6px 0;">Defect Status and Ageing Outstanding Defects:</div>
-      <table cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin-bottom:16px;${FONT}">
+      <table cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;border-collapse:collapse;margin-bottom:14px;${FONT}">
         <tr><td colspan="13" style="${TH_BANNER}">TEST DEFECT STATUS (ALL STATUS) and AGEING FOR OUTSTANDING DEFECTS</td></tr>
         <tr>
-          <th style="${TH_SUB}width:180px;">Test Defect<br/>(Status vs Severity)</th>
-          <th style="${TH_SUB}width:70px;">1 - Critical</th>
-          <th style="${TH_SUB}width:70px;">2 - High</th>
-          <th style="${TH_SUB}width:70px;">3 - Medium</th>
-          <th style="${TH_SUB}width:65px;">4 - Low</th>
-          <th style="${TH_SUB}width:58px;">Total</th>
-          <th style="${TH_SUB}width:130px;">Defect Ageing<br/>(Open Defects)</th>
-          <th style="${TH_SUB}width:70px;">1 - Critical</th>
-          <th style="${TH_SUB}width:70px;">2 - High</th>
-          <th style="${TH_SUB}width:70px;">3 - Medium</th>
-          <th style="${TH_SUB}width:65px;">4 - Low</th>
-          <th style="${TH_SUB}width:58px;">Total</th>
-          <th style="${TH_SUB}">Remarks</th>
+          <th style="${TH_SUB}width:15%;">Test Defect<br/>(Status vs Severity)</th>
+          <th style="${TH_SUB}width:5.5%;">1 - Critical</th>
+          <th style="${TH_SUB}width:5.5%;">2 - High</th>
+          <th style="${TH_SUB}width:5.5%;">3 - Medium</th>
+          <th style="${TH_SUB}width:5%;">4 - Low</th>
+          <th style="${TH_SUB}width:5%;">Total</th>
+          <th style="${TH_SUB}width:11%;">Defect Ageing<br/>(Open Defects)</th>
+          <th style="${TH_SUB}width:5.5%;">1 - Critical</th>
+          <th style="${TH_SUB}width:5.5%;">2 - High</th>
+          <th style="${TH_SUB}width:5.5%;">3 - Medium</th>
+          <th style="${TH_SUB}width:5%;">4 - Low</th>
+          <th style="${TH_SUB}width:5%;">Total</th>
+          <th style="${TH_SUB}width:21%;">Remarks</th>
         </tr>
         ${rowsHtml}
       </table>`;
@@ -118,21 +118,21 @@ window.ReportRenderer = (function () {
 
     return `
       <div style="${FONT}font-size:11px;font-weight:bold;color:#111827;margin:10px 0 6px 0;">Open Critical &amp; High Defects:</div>
-      <table cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin-bottom:16px;${FONT}">
+      <table cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;border-collapse:collapse;margin-bottom:14px;${FONT}">
         <tr><td colspan="12" style="${TH_BANNER}">TEST DEFECTS (Open 1-Critical and 2-High Severity Defects)</td></tr>
         <tr>
-          <th style="${TH_SUB}white-space:nowrap;">JIRA ID (Link)</th>
-          <th style="${TH_SUB}min-width:220px;">Summary</th>
-          <th style="${TH_SUB}">Status</th>
-          <th style="${TH_SUB}">Severity</th>
-          <th style="${TH_SUB}">Assignee</th>
-          <th style="${TH_SUB}">Reported By</th>
-          <th style="${TH_SUB}">Created Date</th>
-          <th style="${TH_SUB}">Application</th>
-          <th style="${TH_SUB}">Test Phase</th>
-          <th style="${TH_SUB}">ETA Fix</th>
-          <th style="${TH_SUB}">Ageing</th>
-          <th style="${TH_SUB}min-width:90px;">Remarks</th>
+          <th style="${TH_SUB}width:7.5%;">JIRA ID (Link)</th>
+          <th style="${TH_SUB}width:22%;">Summary</th>
+          <th style="${TH_SUB}width:8.5%;">Status</th>
+          <th style="${TH_SUB}width:6.5%;">Severity</th>
+          <th style="${TH_SUB}width:9.5%;">Assignee</th>
+          <th style="${TH_SUB}width:9.5%;">Reported By</th>
+          <th style="${TH_SUB}width:6.5%;">Created</th>
+          <th style="${TH_SUB}width:8.5%;">Application</th>
+          <th style="${TH_SUB}width:7%;">Test Phase</th>
+          <th style="${TH_SUB}width:5.5%;">ETA Fix</th>
+          <th style="${TH_SUB}width:4%;">Age</th>
+          <th style="${TH_SUB}width:5%;">Remarks</th>
         </tr>
         ${rowsHtml}
       </table>`;

@@ -275,14 +275,22 @@ window.ReportEngine = (function () {
       });
     }
 
+    const defectByKey = new Map(defectIssues.filter(d => d?.key).map(d => [d.key, d]));
+
     const executionRows = Array.from(groupMap.values()).map(grp => {
       const computed = H.computeRowMetrics(grp, ragRules);
+      const allDefKeys = Array.from(grp.defectKeys);
+      const openDefKeys = allDefKeys.filter(k => {
+        const d = defectByKey.get(k);
+        return !d || !H.isClosedDefectStatus(d.fields?.status?.name);
+      });
+      const remarkKeys = openDefKeys.length > 0 ? openDefKeys : allDefKeys;
       return {
         ...computed,
         latestStartDate: grp._minExecDate ? H.formatDDMMMYY(grp._minExecDate) : '',
         latestCompletionDate: computed.pctExecution >= 100 && grp._maxExecDate ? H.formatDDMMMYY(grp._maxExecDate) : '',
-        defectKeys: Array.from(grp.defectKeys),
-        remarks: Array.from(grp.defectKeys).slice(0, 4).join(', ')
+        defectKeys: allDefKeys,
+        remarks: remarkKeys.slice(0, 3).join(', ')
       };
     });
 

@@ -168,7 +168,12 @@
           <div id="cyclesSourceBox" class="source-box">
             <div class="source-box-head">
               <strong>Select Zephyr Test Cycle(s) to Include</strong>
-              <button id="loadCyclesBtn" class="btn btn-secondary btn-sm" type="button" disabled>🔄 Load Zephyr Cycles</button>
+              <div class="cycle-controls">
+                <input id="cycleSearchInput" type="search" placeholder="Filter cycles..." class="cycle-search" />
+                <button id="selectAllCyclesBtn" class="btn btn-ghost btn-sm" type="button">All</button>
+                <button id="clearAllCyclesBtn" class="btn btn-ghost btn-sm" type="button">None</button>
+                <button id="loadCyclesBtn" class="btn btn-secondary btn-sm" type="button" disabled>🔄 Load Zephyr Cycles</button>
+              </div>
             </div>
             <div id="cyclesListContainer" class="cycles-list muted">Connect to Jira and choose a Project (and optional Fix Version) to load Zephyr Test Cycles.</div>
           </div>
