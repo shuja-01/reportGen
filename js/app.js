@@ -224,25 +224,46 @@
 
   async function handleLoadCycles() {
     const projectId = $('jiraProjectSelect').value;
-    const versionId = $('fixVersionSelect').value || '-1';
+    const selectedVersionOpts = Array.from($('fixVersionSelect').selectedOptions).filter(o => o.value !== '');
+    const versionsToLoad = selectedVersionOpts.length > 0
+      ? selectedVersionOpts.map(o => ({ id: o.value, name: o.dataset.name || o.textContent.trim() }))
+      : [{ id: '-1', name: 'Unscheduled' }];
     const container = $('cyclesListContainer');
     if (!projectId) { container.textContent = 'Select a Jira Project first.'; return; }
 
-    container.textContent = 'Loading Zephyr test cycles...';
+    container.textContent = `Loading Zephyr test cycles for ${versionsToLoad.length} version(s)...`;
     try {
-      loadedCycles = await Client.getZephyrCycles(projectId, versionId);
+      const combined = [];
+      const seenKeys = new Set();
+
+      for (const ver of versionsToLoad) {
+        const list = await Client.getZephyrCycles(projectId, ver.id);
+        for (const c of list) {
+          const compositeKey = `${c.id}::${ver.id}`;
+          if (seenKeys.has(compositeKey)) continue;
+          seenKeys.add(compositeKey);
+          combined.push({
+            ...c,
+            versionId: ver.id,
+            versionName: c.versionName || ver.name,
+            _compositeKey: compositeKey
+          });
+        }
+      }
+
+      loadedCycles = combined;
       if (loadedCycles.length === 0) {
-        container.innerHTML = '<span class="muted">No Zephyr cycles found for this Project &amp; Version. Try another Fix Version or switch to ZQL.</span>';
+        container.innerHTML = '<span class="muted">No Zephyr cycles found for the selected Project &amp; Version(s). Pick another Fix Version or switch to ZQL.</span>';
         return;
       }
       container.innerHTML = loadedCycles
         .map(
           c => `
           <label class="cycle-item">
-            <input type="checkbox" class="cycle-checkbox" value="${escapeHtml(c.id)}" checked />
+            <input type="checkbox" class="cycle-checkbox" value="${escapeHtml(c._compositeKey)}" checked />
             <div>
               <strong>${escapeHtml(c.name)}</strong>
-              <div class="cycle-meta">ID: ${escapeHtml(c.id)}${c.totalExecutions ? ` • ${c.totalExecutions} execs` : ''}${c.startDate || c.endDate ? ` • ${escapeHtml(c.startDate || '?')} → ${escapeHtml(c.endDate || '?')}` : ''}</div>
+              <div class="cycle-meta">${c.versionName ? `${escapeHtml(c.versionName)} • ` : ''}ID: ${escapeHtml(c.id)}${c.totalExecutions ? ` • ${c.totalExecutions} execs` : ''}${c.startDate || c.endDate ? ` • ${escapeHtml(c.startDate || '?')} → ${escapeHtml(c.endDate || '?')}` : ''}</div>
             </div>
           </label>`
         )
@@ -279,8 +300,8 @@
       let selectedCycles = [];
 
       if (sourceMode === 'cycles') {
-        const checkedIds = Array.from(document.querySelectorAll('.cycle-checkbox:checked')).map(cb => cb.value);
-        selectedCycles = loadedCycles.filter(c => checkedIds.includes(c.id));
+        const checkedKeys = Array.from(document.querySelectorAll('.cycle-checkbox:checked')).map(cb => cb.value);
+        selectedCycles = loadedCycles.filter(c => checkedKeys.includes(c._compositeKey || c.id));
         const projectKey = $('jiraProjectSelect').selectedOptions[0]?.dataset?.key || '';
         appendLog(`Step 1/4: Fetching Zephyr executions from ${selectedCycles.length} cycle(s)...`);
         for (const cyc of selectedCycles) {
@@ -289,12 +310,12 @@
             cycleName: cyc.name,
             projectId,
             projectKey,
-            versionId,
+            versionId: cyc.versionId || versionId,
             onLog: appendLog,
             onProgress: (l, t) => { $('fetchStatusText').textContent = `Cycle "${cyc.name}": ${l}${t ? `/${t}` : ''}...`; }
           });
           executions.push(...cycExecs);
-          appendLog(`  • Cycle "${cyc.name}": ${cycExecs.length} executions.`);
+          appendLog(`  • Cycle "${cyc.name}" (${cyc.versionName || cyc.versionId}): ${cycExecs.length} executions.`);
         }
       } else if (sourceMode === 'zql') {
         appendLog('Step 1/4: Searching Zephyr executions via ZQL...');

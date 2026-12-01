@@ -34,9 +34,9 @@
 
     // Step 2B: Jira & Zephyr Scope
     jiraProjectSelect: 'Jira Project containing your Zephyr Test Cycles and/or Defects. Selecting a project automatically loads its Fix Versions, Zephyr Cycles, and valid Defect issue types.',
-    fixVersionSelect: 'Target Jira Fix Version / Release used to list matching Zephyr Test Cycles. Choose "Unscheduled / All (-1)" if cycles are not tied to a version.',
+    fixVersionSelect: 'Search and select ONE or MULTIPLE Jira Fix Versions / Releases. Zephyr Test Cycles from all selected versions will be loaded and combined automatically. Leave empty for Unscheduled / All (-1).',
     programProjectSelect: 'Optional Jira Program/Project (customfield_15309) filter added to the Defects JQL so only defects belonging to this program are pulled. Leave blank to include all.',
-    applicationFilterSelect: 'Optional Application filter added to the Defects JQL. Leave on "All Applications" unless you want to restrict defects to a single application!',
+    applicationFilterSelect: 'Search and select ONE or MULTIPLE Applications to filter Jira Defects (builds an IN(...) JQL clause automatically). Leave empty to include all applications!',
     zephyrSourceMode: 'How to fetch test execution results: (1) Zephyr Test Cycles (recommended — also fetches nested folders), (2) Zephyr ZQL Query, or (3) Jira Test Cases JQL fallback.',
     groupByMode: 'Controls how rows in "TEST CASE EXECUTION DETAILS" are grouped: Linked User Story/UST (via Jira issue links, auto-falls back to Folder/Cycle), Zephyr Folder, Zephyr Cycle, or Application.',
     defaultApplication: 'Fallback short Application code (e.g. "WSM" or "TMRW") shown in the Application column when a Test Case has no Application custom field set.',

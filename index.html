@@ -6,6 +6,7 @@
   <title>DSR &amp; WSR Status Report Generator — Jira &amp; Zephyr</title>
   <link rel="stylesheet" href="css/base.css" />
   <link rel="stylesheet" href="css/forms-editor.css" />
+  <link rel="stylesheet" href="css/searchable-select.css" />
 </head>
 <body>
   <header class="topbar no-print">
@@ -138,10 +139,10 @@
         <div class="sub-panel">
           <h3>B. Jira &amp; Zephyr Data Fetch Scope</h3>
           <div class="form-grid grid-4">
-            <div class="field"><label for="jiraProjectSelect">Jira Project <span class="req">*</span></label><select id="jiraProjectSelect" disabled><option value="">Connect to Jira first</option></select></div>
-            <div class="field"><label for="fixVersionSelect">Fix Version / Release</label><select id="fixVersionSelect" disabled><option value="-1">Unscheduled / All (-1)</option></select></div>
-            <div class="field"><label for="programProjectSelect">Jira Program/Project (customfield_15309)</label><select id="programProjectSelect" disabled><option value="">All / Optional</option></select></div>
-            <div class="field"><label for="applicationFilterSelect">Application Filter (Optional)</label><select id="applicationFilterSelect" disabled><option value="">All Applications</option></select></div>
+            <div class="field"><label for="jiraProjectSelect">Jira Project <span class="req">*</span></label><select id="jiraProjectSelect" data-placeholder="Select Jira Project" disabled><option value="">Connect to Jira first</option></select></div>
+            <div class="field"><label for="fixVersionSelect">Fix Version(s) / Release</label><select id="fixVersionSelect" multiple data-placeholder="All / Select versions" disabled><option value="-1">Unscheduled / All (-1)</option></select></div>
+            <div class="field"><label for="programProjectSelect">Jira Program/Project (customfield_15309)</label><select id="programProjectSelect" data-placeholder="All / Optional Program" disabled><option value="">All / Optional</option></select></div>
+            <div class="field"><label for="applicationFilterSelect">Application Filter(s) (Optional)</label><select id="applicationFilterSelect" multiple data-placeholder="All Applications" disabled></select></div>
           </div>
 
           <div class="form-grid grid-3">

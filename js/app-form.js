@@ -36,11 +36,19 @@ window.AppForm = (function () {
     if (defectJqlManuallyEdited) return;
     const projectKey = $('jiraProjectSelect').selectedOptions[0]?.dataset?.key || '';
     const programProject = $('programProjectSelect').value.trim();
-    const appFilter = $('applicationFilterSelect').value.trim();
+    const selectedApps = Array.from($('applicationFilterSelect').selectedOptions)
+      .map(o => o.value.trim())
+      .filter(Boolean);
+
     const clauses = [];
     if (projectKey) clauses.push(`project = "${projectKey}"`);
     if (programProject) clauses.push(`"Program/Project" = "${programProject}"`);
-    if (appFilter) clauses.push(`("Applications" = "${appFilter}" OR "Application" = "${appFilter}")`);
+    if (selectedApps.length === 1) {
+      clauses.push(`("Applications" = "${selectedApps[0]}" OR "Application" = "${selectedApps[0]}")`);
+    } else if (selectedApps.length > 1) {
+      const inList = selectedApps.map(a => `"${a}"`).join(', ');
+      clauses.push(`("Applications" in (${inList}) OR "Application" in (${inList}))`);
+    }
 
     const safeTypes = Array.isArray(defectIssueTypes) && defectIssueTypes.length > 0 ? defectIssueTypes : ['Defect'];
     if (safeTypes.length === 1) {

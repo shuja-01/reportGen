@@ -46,18 +46,20 @@ window.AppEditor = (function () {
   }
 
   function populateSelect(selectEl, items, { defaultLabel = '', keepValue = true } = {}) {
-    const prev = keepValue ? selectEl.value : '';
+    const prevSet = keepValue
+      ? new Set(Array.from(selectEl.selectedOptions).map(o => o.value).filter(Boolean))
+      : new Set();
     const opts = [];
-    if (defaultLabel) opts.push(`<option value="">${escapeHtml(defaultLabel)}</option>`);
+    if (defaultLabel && !selectEl.multiple) {
+      opts.push(`<option value="">${escapeHtml(defaultLabel)}</option>`);
+    }
     for (const item of items) {
       const value = typeof item === 'string' ? item : item.value;
       const label = typeof item === 'string' ? item : item.label;
-      opts.push(`<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`);
+      const selAttr = prevSet.has(value) ? ' selected' : '';
+      opts.push(`<option value="${escapeHtml(value)}"${selAttr}>${escapeHtml(label)}</option>`);
     }
     selectEl.innerHTML = opts.join('');
-    if (prev && Array.from(selectEl.options).some(o => o.value === prev)) {
-      selectEl.value = prev;
-    }
     selectEl.disabled = items.length === 0 && !defaultLabel;
   }
 

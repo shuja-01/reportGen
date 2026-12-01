@@ -1,9 +1,10 @@
 /**
- * Zero-Dependency Searchable Dropdown (Combobox) Enhancer.
+ * Zero-Dependency Searchable Dropdown (Single & Multi-Select Combobox) Enhancer.
  *
- * Upgrades standard <select> elements (Jira Project, Fix Version, Program/Project, Application)
- * into searchable autocomplete dropdowns with highlighted suggestions, keyboard navigation,
- * and automatic syncing via MutationObserver whenever options or disabled state change.
+ * Automatically upgrades target <select> elements into searchable autocomplete dropdowns.
+ * - Single-select: clicking a suggestion sets select.value and closes the menu.
+ * - Multi-select (`<select multiple>`): toggling suggestions adds/removes chips and keeps
+ *   the menu open for picking multiple values (e.g., Fix Versions & Applications).
  */
 
 window.SearchableSelect = (function () {
@@ -13,7 +14,6 @@ window.SearchableSelect = (function () {
     'programProjectSelect',
     'applicationFilterSelect'
   ];
-
   const MAX_VISIBLE_ITEMS = 80;
 
   function escapeHtml(s) {
@@ -25,19 +25,20 @@ window.SearchableSelect = (function () {
   }
 
   function highlightMatch(label, tokens) {
-    let safe = escapeHtml(label);
+    const safe = escapeHtml(label);
     if (!tokens.length) return safe;
     const pattern = tokens
       .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
       .filter(Boolean)
       .join('|');
-    if (!pattern) return safe;
-    return safe.replace(new RegExp(`(${pattern})`, 'gi'), '<mark>$1</mark>');
+    return pattern ? safe.replace(new RegExp(`(${pattern})`, 'gi'), '<mark>$1</mark>') : safe;
   }
 
   function enhanceSelect(selectEl) {
     if (!selectEl || selectEl.dataset.searchableEnhanced === '1') return;
     selectEl.dataset.searchableEnhanced = '1';
+
+    const isMulti = Boolean(selectEl.multiple);
 
     const wrapper = document.createElement('div');
     wrapper.className = 'ss-wrap';
@@ -56,7 +57,7 @@ window.SearchableSelect = (function () {
     clearBtn.type = 'button';
     clearBtn.className = 'ss-clear hidden';
     clearBtn.textContent = '✕';
-    clearBtn.title = 'Clear selection';
+    clearBtn.title = isMulti ? 'Clear all selections' : 'Clear selection';
 
     const caret = document.createElement('span');
     caret.className = 'ss-caret';
@@ -66,11 +67,15 @@ window.SearchableSelect = (function () {
     menu.className = 'ss-menu hidden';
     menu.setAttribute('role', 'listbox');
 
+    const chipsBox = isMulti ? document.createElement('div') : null;
+    if (chipsBox) chipsBox.className = 'ss-chips hidden';
+
     inputRow.appendChild(input);
     inputRow.appendChild(clearBtn);
     inputRow.appendChild(caret);
     wrapper.appendChild(inputRow);
     wrapper.appendChild(menu);
+    if (chipsBox) wrapper.appendChild(chipsBox);
 
     selectEl.parentNode.insertBefore(wrapper, selectEl.nextSibling);
     selectEl.classList.add('ss-native-hidden');
@@ -83,26 +88,63 @@ window.SearchableSelect = (function () {
       return Array.from(selectEl.options).map(opt => ({
         value: opt.value,
         label: opt.textContent.trim(),
+        selected: opt.selected,
         disabled: opt.disabled
       }));
     }
 
+    function getSelectedValues() {
+      return Array.from(selectEl.selectedOptions)
+        .map(o => ({ value: o.value, label: o.textContent.trim() }))
+        .filter(o => o.value !== '');
+    }
+
+    function renderChips() {
+      if (!chipsBox) return;
+      const selected = getSelectedValues();
+      if (selected.length === 0) {
+        chipsBox.innerHTML = '';
+        chipsBox.classList.add('hidden');
+        return;
+      }
+      chipsBox.classList.remove('hidden');
+      chipsBox.innerHTML = selected
+        .map(
+          s =>
+            `<span class="ss-chip"><span class="ss-chip-text" title="${escapeHtml(s.label)}">${escapeHtml(s.label)}</span>` +
+            `<button type="button" class="ss-chip-rm" data-val="${escapeHtml(s.value)}" title="Remove">✕</button></span>`
+        )
+        .join('');
+    }
+
     function syncFromNative() {
-      const selected = selectEl.selectedOptions[0];
       const opts = getOptions();
-      const firstLabel = opts[0]?.label || 'Type to search...';
+      const selectableCount = opts.filter(o => o.value !== '').length;
+      const defaultPlaceholder = selectEl.dataset.placeholder || opts[0]?.label || 'Type to search...';
 
       input.disabled = selectEl.disabled;
       input.classList.toggle('invalid', selectEl.classList.contains('invalid'));
-      input.placeholder = selectEl.disabled ? firstLabel : `Search (${opts.length}) — ${firstLabel}`;
 
-      if (!isOpen) {
-        input.value = selected && selected.value !== '' ? selected.label : '';
+      if (isMulti) {
+        const selected = getSelectedValues();
+        input.placeholder = selectEl.disabled
+          ? defaultPlaceholder
+          : selected.length > 0
+            ? `${selected.length} selected — type to add more...`
+            : `Search & select multiple (${selectableCount}) — ${defaultPlaceholder}`;
+        if (!isOpen) input.value = '';
+        clearBtn.classList.toggle('hidden', selectEl.disabled || selected.length === 0);
+        renderChips();
+      } else {
+        const selected = selectEl.selectedOptions[0];
+        input.placeholder = selectEl.disabled
+          ? defaultPlaceholder
+          : `Search (${opts.length}) — ${defaultPlaceholder}`;
+        if (!isOpen) input.value = selected && selected.value !== '' ? selected.label : '';
+        const hasDefault = opts.some(o => o.value === '' || o.value === '-1');
+        const canClear = !selectEl.disabled && selected && selected.value !== '' && selected.value !== '-1' && hasDefault;
+        clearBtn.classList.toggle('hidden', !canClear);
       }
-
-      const hasDefaultEmpty = opts.some(o => o.value === '' || o.value === '-1');
-      const canClear = !selectEl.disabled && selected && selected.value !== '' && selected.value !== '-1' && hasDefaultEmpty;
-      clearBtn.classList.toggle('hidden', !canClear);
     }
 
     function closeMenu(restoreText = true) {
@@ -113,17 +155,32 @@ window.SearchableSelect = (function () {
       if (restoreText) syncFromNative();
     }
 
-    function selectValue(val) {
+    function selectSingleValue(val) {
       const changed = selectEl.value !== val;
       selectEl.value = val;
       closeMenu(true);
-      if (changed) {
-        selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+      if (changed) selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function toggleMultiValue(val) {
+      const opt = Array.from(selectEl.options).find(o => o.value === val);
+      if (!opt) return;
+      // If picking "-1" (Unscheduled/All), clear other selections; if picking a real version, unselect "-1"
+      if (val === '-1') {
+        Array.from(selectEl.options).forEach(o => { o.selected = o.value === '-1' ? !opt.selected : false; });
+      } else {
+        opt.selected = !opt.selected;
+        const allOpt = Array.from(selectEl.options).find(o => o.value === '-1' || o.value === '');
+        if (allOpt && opt.selected) allOpt.selected = false;
       }
+      renderChips();
+      renderMenu(input.value);
+      syncFromNative();
+      selectEl.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
     function renderMenu(query) {
-      const allOpts = getOptions();
+      const allOpts = getOptions().filter(o => !(isMulti && o.value === ''));
       const q = String(query || '').trim().toLowerCase();
       const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
 
@@ -134,19 +191,19 @@ window.SearchableSelect = (function () {
       });
 
       const slice = filteredOptions.slice(0, MAX_VISIBLE_ITEMS);
-      const currentVal = selectEl.value;
-
       if (slice.length === 0) {
         menu.innerHTML = '<div class="ss-empty">No matching options found</div>';
         activeIdx = -1;
         return;
       }
 
+      const selectedSet = new Set(Array.from(selectEl.selectedOptions).map(o => o.value));
       const rowsHtml = slice
         .map((opt, idx) => {
-          const isSel = opt.value === currentVal;
+          const isSel = selectedSet.has(opt.value);
           const isAct = idx === activeIdx;
-          return `<div class="ss-item${isSel ? ' selected' : ''}${isAct ? ' active' : ''}" data-idx="${idx}" role="option">${highlightMatch(opt.label, tokens)}</div>`;
+          const checkHtml = isMulti ? `<span class="ss-check">${isSel ? '✓' : ''}</span>` : '';
+          return `<div class="ss-item${isSel ? ' selected' : ''}${isAct ? ' active' : ''}" data-idx="${idx}" role="option">${checkHtml}<span>${highlightMatch(opt.label, tokens)}</span></div>`;
         })
         .join('');
 
@@ -154,7 +211,6 @@ window.SearchableSelect = (function () {
         filteredOptions.length > MAX_VISIBLE_ITEMS
           ? `<div class="ss-more">Showing ${MAX_VISIBLE_ITEMS} of ${filteredOptions.length} matches — keep typing to narrow</div>`
           : '';
-
       menu.innerHTML = rowsHtml + extraNote;
     }
 
@@ -176,20 +232,13 @@ window.SearchableSelect = (function () {
     }
 
     input.addEventListener('focus', () => {
-      input.select();
-      openMenu('');
+      if (!isMulti) input.select();
+      openMenu(isMulti ? input.value : '');
     });
-
-    input.addEventListener('click', () => {
-      if (!isOpen) openMenu('');
-    });
-
+    input.addEventListener('click', () => { if (!isOpen) openMenu(isMulti ? input.value : ''); });
     input.addEventListener('input', () => {
       if (!isOpen) openMenu(input.value);
-      else {
-        activeIdx = 0;
-        renderMenu(input.value);
-      }
+      else { activeIdx = 0; renderMenu(input.value); }
     });
 
     input.addEventListener('keydown', e => {
@@ -204,12 +253,10 @@ window.SearchableSelect = (function () {
         if (!isOpen) { openMenu(input.value); return; }
         activeIdx = activeIdx > 0 ? activeIdx - 1 : maxIdx;
         highlightActiveItem();
-      } else if (e.key === 'Enter') {
-        if (isOpen && maxIdx >= 0) {
-          e.preventDefault();
-          const chosen = filteredOptions[activeIdx >= 0 ? activeIdx : 0];
-          if (chosen) selectValue(chosen.value);
-        }
+      } else if (e.key === 'Enter' && isOpen && maxIdx >= 0) {
+        e.preventDefault();
+        const chosen = filteredOptions[activeIdx >= 0 ? activeIdx : 0];
+        if (chosen) isMulti ? toggleMultiValue(chosen.value) : selectSingleValue(chosen.value);
       } else if (e.key === 'Escape') {
         e.preventDefault();
         closeMenu(true);
@@ -223,35 +270,42 @@ window.SearchableSelect = (function () {
       if (!item) return;
       e.preventDefault();
       const chosen = filteredOptions[Number(item.dataset.idx)];
-      if (chosen) selectValue(chosen.value);
+      if (chosen) isMulti ? toggleMultiValue(chosen.value) : selectSingleValue(chosen.value);
     });
+
+    if (chipsBox) {
+      chipsBox.addEventListener('click', e => {
+        const rm = e.target.closest('.ss-chip-rm');
+        if (!rm || selectEl.disabled) return;
+        toggleMultiValue(rm.dataset.val);
+      });
+    }
 
     clearBtn.addEventListener('click', e => {
       e.stopPropagation();
-      const opts = getOptions();
-      const resetOpt = opts.find(o => o.value === '' || o.value === '-1');
-      if (resetOpt) selectValue(resetOpt.value);
+      if (isMulti) {
+        Array.from(selectEl.options).forEach(o => { o.selected = false; });
+        syncFromNative();
+        if (isOpen) renderMenu(input.value);
+        selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+      } else {
+        const resetOpt = getOptions().find(o => o.value === '' || o.value === '-1');
+        if (resetOpt) selectSingleValue(resetOpt.value);
+      }
     });
 
     caret.addEventListener('click', () => {
       if (selectEl.disabled) return;
       if (isOpen) closeMenu(true);
-      else {
-        input.focus();
-        openMenu('');
-      }
+      else { input.focus(); openMenu(isMulti ? input.value : ''); }
     });
 
-    document.addEventListener('click', e => {
-      if (isOpen && !wrapper.contains(e.target)) closeMenu(true);
-    });
+    document.addEventListener('click', e => { if (isOpen && !wrapper.contains(e.target)) closeMenu(true); });
 
-    // Keep visible combobox synced whenever app.js populates options or toggles disabled/invalid
     const observer = new MutationObserver(() => syncFromNative());
     observer.observe(selectEl, { childList: true, attributes: true, attributeFilter: ['disabled', 'class'] });
     selectEl.addEventListener('change', () => syncFromNative());
 
-    // Clicking the associated <label> focuses the visible searchable input
     const assocLabel = document.querySelector(`label[for="${selectEl.id}"]`);
     if (assocLabel) {
       assocLabel.addEventListener('click', e => {
@@ -272,6 +326,5 @@ window.SearchableSelect = (function () {
   }
 
   document.addEventListener('DOMContentLoaded', initAll);
-
   return { enhanceSelect, initAll };
 })();
