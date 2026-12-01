@@ -151,6 +151,7 @@ window.AppEditor = (function () {
     if (!model) return model;
 
     model.highlights = $('editHighlightsTextarea').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    model.meta.highlightsEdited = true;
     model.meta.footnote = $('editFootnoteInput').value.trim();
     model.meta.overallRagOverride = $('editOverallRagSelect').value || null;
 

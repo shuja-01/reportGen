@@ -146,6 +146,37 @@ window.ReportHelpers = (function () {
     return CFG.CLOSED_DEFECT_STATUS_PATTERNS.some(rx => rx.test(String(statusName || '').trim()));
   }
 
+  function normalizeDefectStatus(rawStatus) {
+    const clean = String(rawStatus || 'Open').trim();
+    const lower = clean.toLowerCase();
+    const exact = CFG.DEFECT_STATUS_ROWS.find(r => r.toLowerCase() === lower);
+    if (exact) return exact;
+    if (CFG.DEFECT_STATUS_ALIASES && CFG.DEFECT_STATUS_ALIASES[lower]) {
+      return CFG.DEFECT_STATUS_ALIASES[lower];
+    }
+    return isClosedDefectStatus(clean) ? 'Resolved' : 'Open';
+  }
+
+  function shortenApplicationCode(rawApp, fallback = 'WSM') {
+    const first = String(rawApp || '').split(',')[0].trim();
+    if (!first) return fallback;
+    // Extract concise leading code like "WSM - Customer Profile..." -> "WSM" or "PIB - ..." -> "PIB"
+    const dashMatch = first.match(/^([A-Za-z0-9]{2,8})\s*[-–]/);
+    if (dashMatch) {
+      const code = dashMatch[1].toUpperCase();
+      if (code === 'SPL' && /tmrw/i.test(first)) return 'TMRW';
+      return code;
+    }
+    if (/mobile banking/i.test(first)) return fallback || 'WSM';
+    return first.length > 14 ? first.slice(0, 14).trim() : first;
+  }
+
+  function detectPhaseSection(exec, tcIssue, defaultLabel = 'SIT Functional') {
+    const combined = `${exec?.cycleName || ''} ${exec?.versionName || ''} ${exec?.folderName || ''} ${tcIssue?.fields?.summary || ''}`.toLowerCase();
+    if (combined.includes('regression')) return 'SIT Regression';
+    return defaultLabel;
+  }
+
   function isDefectIssueType(typeName) {
     const l = String(typeName || '').toLowerCase();
     return l.includes('defect') || l.includes('bug') || l.includes('incident');
@@ -237,6 +268,9 @@ window.ReportHelpers = (function () {
     classifySeverity,
     getSeverityLabel,
     isClosedDefectStatus,
+    normalizeDefectStatus,
+    shortenApplicationCode,
+    detectPhaseSection,
     isDefectIssueType,
     isStoryIssueType,
     computeRowMetrics

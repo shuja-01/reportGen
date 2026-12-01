@@ -359,26 +359,25 @@
         });
       }
 
+      const onlyLinked = Boolean($('onlyLinkedDefectsChk')?.checked);
       const defectJql = $('defectJqlInput').value.trim();
       let defectIssues = [];
-      if (defectJql) {
+      if (!onlyLinked && defectJql) {
         appendLog('Step 3/4: Fetching Jira Defects...');
         const defRes = await Client.searchJiraIssues(defectJql, null, {
           onProgress: (l, t) => { $('fetchStatusText').textContent = `Jira Defects: ${l}/${t}...`; }
         });
         defectIssues = defRes.issues;
         appendLog(`  • Retrieved ${defectIssues.length} Jira Defects.`);
+      } else if (onlyLinked) {
+        appendLog('Step 3/4: Fetching only defects linked to selected Cycles & Test Cases...');
       }
 
       const existingKeys = new Set(defectIssues.map(d => d.key));
-      const extraKeys = new Set();
-      executions.forEach(ex => (ex.defects || []).forEach(d => {
-        const k = typeof d === 'string' ? d : d?.key;
-        if (k && !existingKeys.has(k)) extraKeys.add(k);
-      }));
-      if (extraKeys.size > 0) {
-        appendLog(`  • Fetching ${extraKeys.size} additional execution-linked defect(s)...`);
-        defectIssues.push(...(await Client.fetchJiraIssuesByKeys(Array.from(extraKeys))));
+      const extraKeys = Form.collectLinkedDefectKeys(executions, testCaseIssues).filter(k => !existingKeys.has(k));
+      if (extraKeys.length > 0) {
+        appendLog(`  • Fetching ${extraKeys.length} execution/test-case linked defect(s)...`);
+        defectIssues.push(...(await Client.fetchJiraIssuesByKeys(extraKeys)));
       }
 
       appendLog('Step 4/4: Aggregating metrics and rendering Outlook HTML...');

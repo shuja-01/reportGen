@@ -144,10 +144,28 @@ window.AppForm = (function () {
     };
   }
 
+  function collectLinkedDefectKeys(executions, testCaseIssues) {
+    const keys = new Set();
+    (executions || []).forEach(ex => {
+      (ex.defects || []).forEach(d => {
+        const k = typeof d === 'string' ? d : d?.key;
+        if (k) keys.add(k);
+      });
+    });
+    (testCaseIssues || []).forEach(tc => {
+      (tc?.fields?.issuelinks || []).forEach(link => {
+        const t = link?.outwardIssue || link?.inwardIssue;
+        if (t?.key && Engine.isDefectIssueType(t?.fields?.issuetype?.name)) keys.add(t.key);
+      });
+    });
+    return Array.from(keys);
+  }
+
   return {
     updateAutoTitleAndSubject,
     updateAutoDefectJql,
     validateMandatoryFields,
-    collectFormMeta
+    collectFormMeta,
+    collectLinkedDefectKeys
   };
 })();

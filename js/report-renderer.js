@@ -119,20 +119,20 @@ window.ReportRenderer = (function () {
     return `
       <div style="${FONT}font-size:11px;font-weight:bold;color:#111827;margin:10px 0 6px 0;">Open Critical &amp; High Defects:</div>
       <table cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;border-collapse:collapse;margin-bottom:14px;${FONT}">
-        <tr><td colspan="12" style="${TH_BANNER}">TEST DEFECTS (Open 1-Critical and 2-High Severity Defects)</td></tr>
+        <tr><td colspan="12" style="${TH_BANNER}">TEST DEFECTS (Open Defects)</td></tr>
         <tr>
           <th style="${TH_SUB}width:7.5%;">JIRA ID (Link)</th>
-          <th style="${TH_SUB}width:22%;">Summary</th>
+          <th style="${TH_SUB}width:23%;">Summary</th>
           <th style="${TH_SUB}width:8.5%;">Status</th>
           <th style="${TH_SUB}width:6.5%;">Severity</th>
           <th style="${TH_SUB}width:9.5%;">Assignee</th>
           <th style="${TH_SUB}width:9.5%;">Reported By</th>
-          <th style="${TH_SUB}width:6.5%;">Created</th>
-          <th style="${TH_SUB}width:8.5%;">Application</th>
+          <th style="${TH_SUB}width:7%;">Created Date</th>
+          <th style="${TH_SUB}width:6.5%;">Application</th>
           <th style="${TH_SUB}width:7%;">Test Phase</th>
-          <th style="${TH_SUB}width:5.5%;">ETA Fix</th>
-          <th style="${TH_SUB}width:4%;">Age</th>
-          <th style="${TH_SUB}width:5%;">Remarks</th>
+          <th style="${TH_SUB}width:5%;">ETA Fix</th>
+          <th style="${TH_SUB}width:4.5%;">Ageing</th>
+          <th style="${TH_SUB}width:5.5%;">Remarks</th>
         </tr>
         ${rowsHtml}
       </table>`;

@@ -191,7 +191,14 @@
           </div>
 
           <div class="form-grid grid-2" style="margin-top:12px;">
-            <div class="field"><label for="defectJqlInput">Defects JQL Query (Auto-built, editable)</label><input id="defectJqlInput" type="text" placeholder="Auto-generated from Project / Program/Project / Application" /></div>
+            <div class="field">
+              <label for="defectJqlInput">Defects JQL Query (Auto-built, editable)</label>
+              <input id="defectJqlInput" type="text" placeholder="Auto-generated from Project / Program/Project / Application" />
+              <label class="inline-check" style="margin-top:5px;font-weight:500;font-size:12px;">
+                <input id="onlyLinkedDefectsChk" type="checkbox" style="width:auto;margin-right:6px;" />
+                Only fetch defects linked to selected Cycles / Test Cases (avoids pulling unrelated project defects when Program/Project is blank)
+              </label>
+            </div>
             <div class="field"><label for="defectTestPhaseLabel">Defect Test Phase Fallback Label</label><input id="defectTestPhaseLabel" type="text" value="SIT - Progression" placeholder="e.g. SIT - Progression" /></div>
           </div>
 
