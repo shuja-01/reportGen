@@ -14,6 +14,7 @@
 
   let currentReportType = 'DSR';
   let loadedCycles = [];
+  let projectDefectTypes = ['Defect'];
   let currentModel = null;
   let currentEmailHtml = '';
   let currentPlainText = '';
@@ -183,13 +184,25 @@
     const projectId = sel.value;
     const projectKey = sel.selectedOptions[0]?.dataset?.key || '';
     const versionSelect = $('fixVersionSelect');
-    Form.updateAutoDefectJql(defectJqlManuallyEdited);
+    projectDefectTypes = ['Defect'];
+    Form.updateAutoDefectJql(defectJqlManuallyEdited, projectDefectTypes);
 
     if (!projectId || !projectKey) {
       versionSelect.innerHTML = '<option value="-1">Unscheduled / All (-1)</option>';
       versionSelect.disabled = true;
       return;
     }
+
+    // Auto-detect valid defect issue types configured on this Jira project (avoids invalid 'Bug' JQL errors)
+    Client.getProjectDetails(projectKey).then(proj => {
+      const types = (proj?.issueTypes || [])
+        .map(it => String(it?.name || '').trim())
+        .filter(n => /\b(defect|bug)\b/i.test(n));
+      if (types.length > 0) {
+        projectDefectTypes = [...new Set(types)];
+        Form.updateAutoDefectJql(defectJqlManuallyEdited, projectDefectTypes);
+      }
+    });
 
     versionSelect.disabled = true;
     versionSelect.innerHTML = '<option value="-1">Loading versions...</option>';
@@ -268,13 +281,18 @@
       if (sourceMode === 'cycles') {
         const checkedIds = Array.from(document.querySelectorAll('.cycle-checkbox:checked')).map(cb => cb.value);
         selectedCycles = loadedCycles.filter(c => checkedIds.includes(c.id));
+        const projectKey = $('jiraProjectSelect').selectedOptions[0]?.dataset?.key || '';
         appendLog(`Step 1/4: Fetching Zephyr executions from ${selectedCycles.length} cycle(s)...`);
         for (const cyc of selectedCycles) {
           const cycExecs = await Client.getZephyrExecutionsByCycle({
-            cycleId: cyc.id, projectId, versionId,
+            cycleId: cyc.id,
+            cycleName: cyc.name,
+            projectId,
+            projectKey,
+            versionId,
+            onLog: appendLog,
             onProgress: (l, t) => { $('fetchStatusText').textContent = `Cycle "${cyc.name}": ${l}${t ? `/${t}` : ''}...`; }
           });
-          cycExecs.forEach(ex => { if (!ex.cycleName) ex.cycleName = cyc.name; if (!ex.cycleId) ex.cycleId = cyc.id; });
           executions.push(...cycExecs);
           appendLog(`  • Cycle "${cyc.name}": ${cycExecs.length} executions.`);
         }
@@ -395,8 +413,8 @@
 
     $('jiraProjectSelect').addEventListener('change', handleProjectChange);
     $('fixVersionSelect').addEventListener('change', handleLoadCycles);
-    $('programProjectSelect').addEventListener('change', () => { defectJqlManuallyEdited = false; Form.updateAutoDefectJql(false); });
-    $('applicationFilterSelect').addEventListener('change', () => { defectJqlManuallyEdited = false; Form.updateAutoDefectJql(false); });
+    $('programProjectSelect').addEventListener('change', () => { defectJqlManuallyEdited = false; Form.updateAutoDefectJql(false, projectDefectTypes); });
+    $('applicationFilterSelect').addEventListener('change', () => { defectJqlManuallyEdited = false; Form.updateAutoDefectJql(false, projectDefectTypes); });
     $('loadCyclesBtn').addEventListener('click', handleLoadCycles);
     $('zephyrSourceMode').addEventListener('change', () => {
       const mode = $('zephyrSourceMode').value;

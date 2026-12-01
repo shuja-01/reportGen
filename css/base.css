@@ -345,6 +345,47 @@ body {
   background: var(--red);
 }
 
+/* ==================== INTERACTIVE FIELD TOOLTIPS ==================== */
+
+.tip-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: #dbe6f6;
+  color: var(--navy);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: help;
+  vertical-align: middle;
+  transition: background 0.15s, color 0.15s;
+}
+
+.tip-badge:hover,
+.tip-badge:focus {
+  background: var(--navy);
+  color: #ffffff;
+  outline: none;
+}
+
+.floating-tooltip {
+  position: fixed;
+  z-index: 1200;
+  max-width: 320px;
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.35);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  pointer-events: none;
+}
+
 @media print {
   body {
     background: #ffffff;

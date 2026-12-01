@@ -32,7 +32,7 @@ window.AppForm = (function () {
     }
   }
 
-  function updateAutoDefectJql(defectJqlManuallyEdited) {
+  function updateAutoDefectJql(defectJqlManuallyEdited, defectIssueTypes = ['Defect']) {
     if (defectJqlManuallyEdited) return;
     const projectKey = $('jiraProjectSelect').selectedOptions[0]?.dataset?.key || '';
     const programProject = $('programProjectSelect').value.trim();
@@ -41,7 +41,13 @@ window.AppForm = (function () {
     if (projectKey) clauses.push(`project = "${projectKey}"`);
     if (programProject) clauses.push(`"Program/Project" = "${programProject}"`);
     if (appFilter) clauses.push(`("Applications" = "${appFilter}" OR "Application" = "${appFilter}")`);
-    clauses.push('issuetype in (Defect, Bug)');
+
+    const safeTypes = Array.isArray(defectIssueTypes) && defectIssueTypes.length > 0 ? defectIssueTypes : ['Defect'];
+    if (safeTypes.length === 1) {
+      clauses.push(`issuetype = "${safeTypes[0]}"`);
+    } else {
+      clauses.push(`issuetype in (${safeTypes.map(t => `"${t}"`).join(', ')})`);
+    }
     $('defectJqlInput').value = clauses.join(' AND ') + ' ORDER BY created DESC';
   }
 

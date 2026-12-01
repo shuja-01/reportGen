@@ -1,0 +1,10 @@
+{
+  "name": "dsr-wsr-status-reporter",
+  "version": "1.0.0",
+  "description": "Zero-dependency Jira Data Center & Zephyr DSR/WSR Status Report Generator",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  }
+}

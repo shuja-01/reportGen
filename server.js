@@ -186,7 +186,20 @@ async function forwardToJira(session, { endpoint, method = 'GET', body = null })
       fetchOpts.body = typeof body === 'string' ? body : JSON.stringify(body);
     }
 
-    const response = await fetch(targetUrl, fetchOpts);
+    let response;
+    try {
+      response = await fetch(targetUrl, fetchOpts);
+    } catch (netErr) {
+      const causeCode = netErr?.cause?.code || netErr?.code || '';
+      const causeMsg = netErr?.cause?.message || netErr?.message || 'Network error';
+      const isTls = /CERT|SSL|TLS|SELF_SIGNED|UNABLE_TO_VERIFY/i.test(`${causeCode} ${causeMsg}`);
+      const hint = isTls
+        ? ' Corporate SSL certificate rejected by Node. Set ALLOW_INSECURE_TLS=1 in .env and restart node server.js.'
+        : '';
+      const wrapped = new Error(`Network fetch failed (${causeCode || causeMsg}).${hint}`);
+      wrapped.statusCode = 502;
+      throw wrapped;
+    }
     const textBody = await response.text();
     const contentType = response.headers.get('content-type') || '';
 

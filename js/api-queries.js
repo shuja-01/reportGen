@@ -1,5 +1,5 @@
 /**
- * Jira & Zephyr Data Query Methods (Metadata, Versions, Cycles, Executions, ZQL, JQL).
+ * Jira & Zephyr Data Query Methods (Metadata, Versions, Cycles, Folders, Executions, ZQL, JQL).
  * Extends window.JiraZephyrClient defined in api-transport.js.
  */
 
@@ -7,6 +7,16 @@
   const Client = window.JiraZephyrClient;
   const CFG = window.REPORT_CONFIG;
   const { state, request, sleep, getSearchFieldList } = Client;
+
+  function extractExecutionBatch(data) {
+    if (!data) return [];
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data.executions)) return data.executions;
+    if (Array.isArray(data.executionList)) return data.executionList;
+    if (Array.isArray(data.execution)) return data.execution;
+    if (Array.isArray(data.searchObjectList)) return data.searchObjectList;
+    return [];
+  }
 
   async function loadMetadata(onStatus) {
     const report = msg => {
@@ -55,6 +65,15 @@
     const applications = [...new Set([...tcApps, ...defectApps])].sort();
 
     return { projects, programProjects, domains, applications };
+  }
+
+  async function getProjectDetails(projectKey) {
+    if (!projectKey) return null;
+    try {
+      return await request(`/rest/api/latest/project/${encodeURIComponent(projectKey)}`);
+    } catch {
+      return null;
+    }
   }
 
   async function getProjectVersions(projectKey) {
@@ -127,8 +146,12 @@
         `/rest/zapi/latest/cycle/${encodeURIComponent(cycleId)}/folders` +
         `?projectId=${encodeURIComponent(projectId)}&versionId=${encodeURIComponent(versionId || '-1')}`
       );
-      if (!Array.isArray(data)) return [];
-      return data.map(f => ({
+      const list = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.folders)
+          ? data.folders
+          : [];
+      return list.map(f => ({
         id: String(f.folderId || f.id),
         name: String(f.folderName || f.name || 'Unnamed Folder'),
         totalExecutions: Number(f.totalExecutions || 0)
@@ -138,7 +161,7 @@
     }
   }
 
-  async function getZephyrExecutionsByCycle({ cycleId, projectId, versionId = '-1', folderId = '', onProgress }) {
+  async function fetchExecutionPages({ cycleId, projectId, versionId = '-1', folderId = '', onProgress }) {
     const executions = [];
     const limit = 100;
     let offset = 0;
@@ -152,14 +175,7 @@
       if (folderId) endpoint += `&folderId=${encodeURIComponent(folderId)}`;
 
       const data = await request(endpoint);
-      const batch = Array.isArray(data?.executions)
-        ? data.executions
-        : Array.isArray(data?.executionList)
-          ? data.executionList
-          : Array.isArray(data)
-            ? data
-            : [];
-
+      const batch = extractExecutionBatch(data);
       if (data?.recordsCount != null) totalCount = Number(data.recordsCount);
       else if (data?.totalCount != null) totalCount = Number(data.totalCount);
       if (batch.length === 0) break;
@@ -168,9 +184,81 @@
       offset += batch.length;
       if (typeof onProgress === 'function') onProgress(executions.length, totalCount);
       if ((totalCount !== null && executions.length >= totalCount) || (batch.length < limit && totalCount === null)) break;
-      await sleep(180);
+      await sleep(160);
     }
     return executions;
+  }
+
+  /**
+   * Fetches executions for a Zephyr Cycle, including nested Folders inside the cycle,
+   * and falls back to ZQL cycleName search if direct cycle/folder endpoints return 0.
+   */
+  async function getZephyrExecutionsByCycle({
+    cycleId,
+    cycleName = '',
+    projectId,
+    projectKey = '',
+    versionId = '-1',
+    folderId = '',
+    onProgress,
+    onLog
+  }) {
+    const log = msg => { if (typeof onLog === 'function') onLog(msg); };
+    const seenIds = new Set();
+    const collected = [];
+
+    const addUnique = (items, extra = {}) => {
+      for (const ex of items) {
+        const uid = String(ex.id || `${ex.issueKey || ex.issueId}-${ex.cycleId || cycleId}-${ex.folderId || extra.folderId || ''}`);
+        if (seenIds.has(uid)) continue;
+        seenIds.add(uid);
+        collected.push({
+          ...ex,
+          cycleId: ex.cycleId || cycleId,
+          cycleName: ex.cycleName || cycleName,
+          folderId: ex.folderId || extra.folderId || '',
+          folderName: ex.folderName || extra.folderName || ''
+        });
+      }
+    };
+
+    // 1. Fetch direct cycle executions
+    const rootExecs = await fetchExecutionPages({ cycleId, projectId, versionId, folderId, onProgress });
+    addUnique(rootExecs);
+
+    // 2. If no specific folderId was requested, also inspect Zephyr Folders inside this cycle
+    if (!folderId && String(cycleId) !== '-1') {
+      const folders = await getZephyrFolders(cycleId, projectId, versionId);
+      if (folders.length > 0) {
+        log(`  • Found ${folders.length} folder(s) inside "${cycleName || cycleId}". Fetching folder executions...`);
+        for (const folder of folders) {
+          const fExecs = await fetchExecutionPages({
+            cycleId,
+            projectId,
+            versionId,
+            folderId: folder.id,
+            onProgress
+          });
+          addUnique(fExecs, { folderId: folder.id, folderName: folder.name });
+        }
+      }
+    }
+
+    // 3. Fallback: If still 0 and we have cycleName, try Zephyr ZQL search for this cycle
+    if (collected.length === 0 && cycleName) {
+      try {
+        const zql = projectKey
+          ? `project = "${projectKey}" AND cycleName = "${cycleName}"`
+          : `cycleName = "${cycleName}"`;
+        log(`  • Direct cycle API returned 0; trying Zephyr ZQL fallback: ${zql}`);
+        const zqlExecs = await searchZephyrByZql({ zqlQuery: zql, onProgress });
+        addUnique(zqlExecs);
+      } catch (zqlErr) {
+        log(`  • ZQL fallback skipped (${zqlErr.message}).`);
+      }
+    }
+
+    return collected;
   }
 
   async function searchZephyrByZql({
@@ -188,14 +276,7 @@
       const endpoint =
         `${cleanEndpoint}?zqlQuery=${encodeURIComponent(zqlQuery)}&offset=${offset}&maxRecords=${maxRecords}`;
       const data = await request(endpoint);
-      const batch = Array.isArray(data?.executions)
-        ? data.executions
-        : Array.isArray(data?.searchObjectList)
-          ? data.searchObjectList
-          : Array.isArray(data?.executionList)
-            ? data.executionList
-            : [];
-
+      const batch = extractExecutionBatch(data);
       if (data?.totalCount != null) totalCount = Number(data.totalCount);
       else if (data?.recordsCount != null) totalCount = Number(data.recordsCount);
       if (batch.length === 0) break;
@@ -265,6 +346,7 @@
 
   Object.assign(Client, {
     loadMetadata,
+    getProjectDetails,
     getProjectVersions,
     getZephyrCycles,
     getZephyrFolders,
