@@ -179,7 +179,10 @@
     showToast('Disconnected & credentials cleared', 'ok');
   }
 
+  let projectReqSeq = 0;
+
   async function handleProjectChange() {
+    const seq = ++projectReqSeq;
     const sel = $('jiraProjectSelect');
     const projectId = sel.value;
     const projectKey = sel.selectedOptions[0]?.dataset?.key || '';
@@ -189,12 +192,43 @@
 
     if (!projectId || !projectKey) {
       versionSelect.innerHTML = '<option value="-1">Unscheduled / All (-1)</option>';
+      versionSelect.dataset.loading = '0';
       versionSelect.disabled = true;
+      window.SearchableSelect?.refresh(versionSelect);
       return;
     }
 
-    // Auto-detect valid defect issue types configured on this Jira project (avoids invalid 'Bug' JQL errors)
+    versionSelect.dataset.loading = '1';
+    versionSelect.disabled = true;
+    versionSelect.innerHTML = '<option value="-1">Loading versions...</option>';
+    window.SearchableSelect?.refresh(versionSelect);
+
+    try {
+      const versions = await Client.getProjectVersions(projectKey);
+      if (seq !== projectReqSeq) return;
+      versionSelect.innerHTML =
+        '<option value="-1">Unscheduled / All (-1)</option>' +
+        versions
+          .map(v => `<option value="${escapeHtml(v.id)}" data-name="${escapeHtml(v.name)}">${escapeHtml(v.name)}${v.releaseDate ? ` (${escapeHtml(v.releaseDate)})` : ''}</option>`)
+          .join('');
+    } catch (err) {
+      if (seq !== projectReqSeq) return;
+      versionSelect.innerHTML = '<option value="-1">Unscheduled / All (-1)</option>';
+      showToast(`Could not load versions: ${err.message}`, 'err');
+    } finally {
+      if (seq === projectReqSeq) {
+        versionSelect.dataset.loading = '0';
+        versionSelect.disabled = false;
+        window.SearchableSelect?.refresh(versionSelect);
+      }
+    }
+
+    if (seq !== projectReqSeq) return;
+    await handleLoadCycles();
+
+    // Detect valid defect issue types sequentially (avoids hitting Jira rate limit alongside /versions)
     Client.getProjectDetails(projectKey).then(proj => {
+      if (seq !== projectReqSeq) return;
       const types = (proj?.issueTypes || [])
         .map(it => String(it?.name || '').trim())
         .filter(n => /\b(defect|bug)\b/i.test(n));
@@ -203,23 +237,6 @@
         Form.updateAutoDefectJql(defectJqlManuallyEdited, projectDefectTypes);
       }
     });
-
-    versionSelect.disabled = true;
-    versionSelect.innerHTML = '<option value="-1">Loading versions...</option>';
-    try {
-      const versions = await Client.getProjectVersions(projectKey);
-      versionSelect.innerHTML =
-        '<option value="-1">Unscheduled / All (-1)</option>' +
-        versions
-          .map(v => `<option value="${escapeHtml(v.id)}" data-name="${escapeHtml(v.name)}">${escapeHtml(v.name)}${v.releaseDate ? ` (${escapeHtml(v.releaseDate)})` : ''}</option>`)
-          .join('');
-      versionSelect.disabled = false;
-      await handleLoadCycles();
-    } catch (err) {
-      versionSelect.innerHTML = '<option value="-1">Unscheduled / All (-1)</option>';
-      versionSelect.disabled = false;
-      showToast(`Could not load versions: ${err.message}`, 'err');
-    }
   }
 
   async function handleLoadCycles() {
@@ -393,20 +410,10 @@
   function handleLoadSamplePreview() {
     const sample = window.SAMPLE_REPORT_DATA;
     if (!sample) return;
-    const m = sample.meta;
-    Object.entries({
-      reportDate: m.reportDate, asOfTime: m.asOfTime, weekStartDate: m.weekStartDate, weekEndDate: m.weekEndDate,
-      senderName: m.senderName, programCode: m.programCode, programShortName: m.programShortName,
-      workstream: m.workstream, releaseLabel: m.releaseLabel, bannerTitle: m.bannerTitle,
-      testPhaseLabel: m.testPhaseLabel, testPhaseFeature: m.testPhaseFeature, featureHeading: m.featureHeading,
-      plannedStartDate: m.plannedStartDate, plannedEndDate: m.plannedEndDate,
-      actualStartDate: m.actualStartDate, actualEndDate: m.actualEndDate || '', footnoteInput: m.footnote
-    }).forEach(([id, val]) => { if ($(id)) $(id).value = val; });
-
+    UI.fillFormFromSampleMeta(sample.meta);
     subjectManuallyEdited = false;
     bannerManuallyEdited = true;
     syncTitleSubject();
-
     currentModel = JSON.parse(JSON.stringify(sample.model));
     currentModel.meta.reportType = currentReportType;
     currentModel.meta.emailSubject = $('emailSubject').value.trim();
@@ -433,7 +440,11 @@
     $('defectJqlInput').addEventListener('input', () => { defectJqlManuallyEdited = Boolean($('defectJqlInput').value.trim()); });
 
     $('jiraProjectSelect').addEventListener('change', handleProjectChange);
-    $('fixVersionSelect').addEventListener('change', handleLoadCycles);
+    let cycleDebounceTimer = null;
+    $('fixVersionSelect').addEventListener('change', () => {
+      clearTimeout(cycleDebounceTimer);
+      cycleDebounceTimer = setTimeout(handleLoadCycles, 300);
+    });
     $('programProjectSelect').addEventListener('change', () => { defectJqlManuallyEdited = false; Form.updateAutoDefectJql(false, projectDefectTypes); });
     $('applicationFilterSelect').addEventListener('change', () => { defectJqlManuallyEdited = false; Form.updateAutoDefectJql(false, projectDefectTypes); });
     $('loadCyclesBtn').addEventListener('click', handleLoadCycles);

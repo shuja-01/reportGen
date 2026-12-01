@@ -79,8 +79,12 @@
   async function getProjectVersions(projectKey) {
     if (!projectKey) return [];
     const data = await request(`/rest/api/latest/project/${encodeURIComponent(projectKey)}/versions`);
-    if (!Array.isArray(data)) return [];
-    return data
+    const list = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.values)
+        ? data.values
+        : [];
+    return list
       .map(v => ({
         id: String(v.id),
         name: String(v.name || ''),

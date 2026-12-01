@@ -177,6 +177,17 @@ window.AppEditor = (function () {
     return window.ReportEngine.recalculateModel(model);
   }
 
+  function fillFormFromSampleMeta(m) {
+    Object.entries({
+      reportDate: m.reportDate, asOfTime: m.asOfTime, weekStartDate: m.weekStartDate, weekEndDate: m.weekEndDate,
+      senderName: m.senderName, programCode: m.programCode, programShortName: m.programShortName,
+      workstream: m.workstream, releaseLabel: m.releaseLabel, bannerTitle: m.bannerTitle,
+      testPhaseLabel: m.testPhaseLabel, testPhaseFeature: m.testPhaseFeature, featureHeading: m.featureHeading,
+      plannedStartDate: m.plannedStartDate, plannedEndDate: m.plannedEndDate,
+      actualStartDate: m.actualStartDate, actualEndDate: m.actualEndDate || '', footnoteInput: m.footnote
+    }).forEach(([id, val]) => { if ($(id)) $(id).value = val; });
+  }
+
   return {
     $,
     escapeHtml,
@@ -187,6 +198,7 @@ window.AppEditor = (function () {
     todayIso,
     populateSelect,
     populateInlineEditor,
-    applyInlineEditsToModel
+    applyInlineEditsToModel,
+    fillFormFromSampleMeta
   };
 })();

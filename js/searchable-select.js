@@ -122,24 +122,29 @@ window.SearchableSelect = (function () {
       const selectableCount = opts.filter(o => o.value !== '').length;
       const defaultPlaceholder = selectEl.dataset.placeholder || opts[0]?.label || 'Type to search...';
 
+      const isLoading = selectEl.dataset.loading === '1';
       input.disabled = selectEl.disabled;
       input.classList.toggle('invalid', selectEl.classList.contains('invalid'));
 
       if (isMulti) {
         const selected = getSelectedValues();
-        input.placeholder = selectEl.disabled
-          ? defaultPlaceholder
-          : selected.length > 0
-            ? `${selected.length} selected — type to add more...`
-            : `Search & select multiple (${selectableCount}) — ${defaultPlaceholder}`;
+        input.placeholder = isLoading
+          ? '⏳ Loading...'
+          : selectEl.disabled
+            ? defaultPlaceholder
+            : selected.length > 0
+              ? `${selected.length} selected — type to add more...`
+              : `Search & select multiple (${selectableCount}) — ${defaultPlaceholder}`;
         if (!isOpen) input.value = '';
         clearBtn.classList.toggle('hidden', selectEl.disabled || selected.length === 0);
         renderChips();
       } else {
         const selected = selectEl.selectedOptions[0];
-        input.placeholder = selectEl.disabled
-          ? defaultPlaceholder
-          : `Search (${opts.length}) — ${defaultPlaceholder}`;
+        input.placeholder = isLoading
+          ? '⏳ Loading...'
+          : selectEl.disabled
+            ? defaultPlaceholder
+            : `Search (${opts.length}) — ${defaultPlaceholder}`;
         if (!isOpen) input.value = selected && selected.value !== '' ? selected.label : '';
         const hasDefault = opts.some(o => o.value === '' || o.value === '-1');
         const canClear = !selectEl.disabled && selected && selected.value !== '' && selected.value !== '-1' && hasDefault;
@@ -303,8 +308,13 @@ window.SearchableSelect = (function () {
     document.addEventListener('click', e => { if (isOpen && !wrapper.contains(e.target)) closeMenu(true); });
 
     const observer = new MutationObserver(() => syncFromNative());
-    observer.observe(selectEl, { childList: true, attributes: true, attributeFilter: ['disabled', 'class'] });
+    observer.observe(selectEl, {
+      childList: true,
+      attributes: true,
+      attributeFilter: ['disabled', 'class', 'data-loading']
+    });
     selectEl.addEventListener('change', () => syncFromNative());
+    selectEl._ssSync = syncFromNative;
 
     const assocLabel = document.querySelector(`label[for="${selectEl.id}"]`);
     if (assocLabel) {
@@ -325,6 +335,10 @@ window.SearchableSelect = (function () {
     });
   }
 
+  function refresh(selectEl) {
+    if (selectEl && typeof selectEl._ssSync === 'function') selectEl._ssSync();
+  }
+
   document.addEventListener('DOMContentLoaded', initAll);
-  return { enhanceSelect, initAll };
+  return { enhanceSelect, initAll, refresh };
 })();
