@@ -1,0 +1,177 @@
+/* ==========================================================================
+   How to Use Guide Page Styles (extends css/base.css)
+   ========================================================================== */
+
+.guide-hero {
+  background: linear-gradient(135deg, #142545, #2f5597);
+  color: #ffffff;
+  border-radius: var(--radius);
+  padding: 22px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  box-shadow: var(--shadow);
+}
+
+.guide-hero h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+
+.guide-hero p {
+  margin: 0;
+  color: #dbeafe;
+  font-size: 13px;
+  max-width: 780px;
+}
+
+.guide-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.guide-toc a {
+  text-decoration: none;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.guide-toc a:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.guide-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.guide-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.guide-box {
+  border: 1px solid #e2e8f0;
+  background: #fbfcfe;
+  border-radius: 8px;
+  padding: 13px 15px;
+}
+
+.guide-box h3 {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  color: var(--navy);
+}
+
+.guide-box ul,
+.guide-box ol {
+  margin: 6px 0 0 18px;
+  padding: 0;
+}
+
+.guide-box li {
+  margin: 4px 0;
+  font-size: 12.5px;
+  color: #1f2937;
+}
+
+.code-block {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 10px 12px;
+  border-radius: 7px;
+  font-family: Consolas, Monaco, monospace;
+  font-size: 12px;
+  overflow-x: auto;
+  margin: 8px 0;
+  white-space: pre;
+}
+
+.guide-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  background: #ffffff;
+}
+
+.guide-table th,
+.guide-table td {
+  border: 1px solid #d7dfec;
+  padding: 7px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.guide-table th {
+  background: #eef3fb;
+  color: var(--navy);
+  font-weight: 700;
+}
+
+.tip-callout {
+  margin-top: 10px;
+  padding: 10px 13px;
+  border-radius: 7px;
+  background: #eef6ff;
+  border-left: 4px solid var(--blue);
+  font-size: 12.5px;
+  color: #1e3a8a;
+}
+
+.warn-callout {
+  margin-top: 10px;
+  padding: 10px 13px;
+  border-radius: 7px;
+  background: #fffbeb;
+  border-left: 4px solid #d97706;
+  font-size: 12.5px;
+  color: #92400e;
+}
+
+.faq-item {
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  padding: 10px 13px;
+  margin-bottom: 8px;
+  background: #ffffff;
+}
+
+.faq-item summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--navy);
+  font-size: 13px;
+}
+
+.faq-item p {
+  margin: 7px 0 2px;
+  font-size: 12.5px;
+  color: #334155;
+}
+
+.rag-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+@media (max-width: 900px) {
+  .guide-grid-2,
+  .guide-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}

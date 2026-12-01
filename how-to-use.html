@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How to Use — DSR &amp; WSR Status Report Generator</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/guide.css" />
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="brand">
+      <div class="brand-icon">📖</div>
+      <div>
+        <h1>How to Use — DSR &amp; WSR Status Report Generator</h1>
+        <p>Step-by-step guide for Jira Data Center &amp; Zephyr automated reporting</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <a href="index.html" class="btn btn-secondary btn-sm" style="text-decoration:none;">← Back to Report Generator</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero & Quick Navigation -->
+    <section class="guide-hero">
+      <div>
+        <h2>Generate Outlook-Ready DSR &amp; WSR Reports in Under 2 Minutes</h2>
+        <p>
+          This tool connects read-only to your Jira Data Center &amp; Zephyr instance, pulls Test Cycle executions,
+          linked User Stories, and Defects, computes all metrics/RAG statuses, and builds an Outlook-safe email report
+          you can copy and paste in one click.
+        </p>
+        <nav class="guide-toc" aria-label="Guide sections">
+          <a href="#setup">⚡ 1. Quick Setup</a>
+          <a href="#step1">🔐 2. Jira &amp; Zephyr Login</a>
+          <a href="#step2">📝 3. Report Details &amp; Scope</a>
+          <a href="#step3">📧 4. Edit, Copy &amp; Download</a>
+          <a href="#formulas">📐 5. Formulas &amp; RAG Rules</a>
+          <a href="#faq">🛠️ 6. Troubleshooting</a>
+        </nav>
+      </div>
+      <a href="index.html" class="btn btn-success" style="text-decoration:none;white-space:nowrap;">🚀 Open Generator</a>
+    </section>
+
+    <!-- Section 1: Setup -->
+    <section class="card" id="setup">
+      <div class="card-head">
+        <div class="step-title">
+          <span class="step-num">1</span>
+          <div>
+            <h2>Quick Setup on Your Office Laptop</h2>
+            <p class="muted">Zero npm packages required — uses Node.js built-in modules only (Node.js 18+).</p>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="guide-grid-2">
+          <div class="guide-box">
+            <h3>Start the Local Proxy (Recommended)</h3>
+            <ol>
+              <li>Open a terminal inside the <code>reportGen</code> folder.</li>
+              <li>Run the server (no <code>npm install</code> needed):
+                <div class="code-block">node server.js</div>
+              </li>
+              <li>Open your browser to <strong>http://localhost:8090</strong>.</li>
+              <li>Confirm the top-right pill shows <strong>Local Proxy Active (CORS-Safe)</strong>.</li>
+            </ol>
+          </div>
+          <div class="guide-box">
+            <h3>Optional <code>.env</code> Configuration</h3>
+            <p class="muted" style="margin-bottom:6px;">Copy <code>.env.example</code> to <code>.env</code> if you want defaults:</p>
+            <div class="code-block">PORT=8090
+JIRA_BASE_URL=https://jira.your-company.com
+ALLOW_INSECURE_TLS=1</div>
+            <p style="font-size:12px;margin:6px 0 0;color:#475569;">
+              Use <code>ALLOW_INSECURE_TLS=1</code> only if your office Jira uses an internal corporate SSL certificate
+              that local Node.js rejects with <em>fetch failed</em>.
+            </p>
+          </div>
+        </div>
+        <div class="tip-callout">
+          <strong>Want to preview before connecting?</strong> Click <strong>🧪 Load Sample Preview</strong> in the top bar
+          of the main app to view both DSR and WSR sample reports and test copying into Outlook immediately.
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Login -->
+    <section class="card" id="step1">
+      <div class="card-head">
+        <div class="step-title">
+          <span class="step-num">2</span>
+          <div>
+            <h2>Step 1 in App: Connect to Jira &amp; Zephyr</h2>
+            <p class="muted">Zephyr is installed inside Jira Data Center and automatically reuses your Jira login.</p>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="guide-grid-3">
+          <div class="guide-box">
+            <h3>Auth Type</h3>
+            <ul>
+              <li><strong>PAT / Bearer Token</strong> (Recommended): Create a Personal Access Token in Jira Profile → Personal Access Tokens.</li>
+              <li><strong>Basic Auth</strong>: Use your enterprise Login ID + Jira password.</li>
+            </ul>
+          </div>
+          <div class="guide-box">
+            <h3>What Loads on Connect</h3>
+            <ul>
+              <li>Verifies Jira identity (auto-fills Sender Name).</li>
+              <li>Verifies Zephyr &amp; fetches exact execution status IDs.</li>
+              <li>Loads Jira Projects, <code>Program/Project</code>, and <code>Application</code> lists.</li>
+            </ul>
+          </div>
+          <div class="guide-box">
+            <h3>Security &amp; Privacy</h3>
+            <ul>
+              <li><strong>100% Read-Only</strong> — never creates, edits, or deletes Jira/Zephyr items.</li>
+              <li>Credentials stay in local RAM only and wipe on <strong>Disconnect</strong> or closing the terminal.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Report Details & Scope -->
+    <section class="card" id="step2">
+      <div class="card-head">
+        <div class="step-title">
+          <span class="step-num">3</span>
+          <div>
+            <h2>Step 2 in App: Fill Mandatory Details &amp; Pick Jira/Zephyr Scope</h2>
+            <p class="muted">Hover over any <strong>(?)</strong> badge in the app for instant field guidance.</p>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3 style="margin:0 0 8px;font-size:13.5px;color:var(--navy);">A. Where Report Metadata Appears in Your Outlook Email</h3>
+        <table class="guide-table">
+          <thead>
+            <tr>
+              <th style="width:22%;">UI Field</th>
+              <th style="width:45%;">Where It Appears in the Generated Email</th>
+              <th style="width:33%;">Example Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Report Type (DSR / WSR)</strong></td>
+              <td>Switches title/subject between Daily &amp; Weekly; WSR adds the <em>Weekly Progress Summary</em> (weekly execution count, defects raised vs resolved, Accomplishments, Next Week Plan, Risks).</td>
+              <td>Daily Status Report (DSR) / Weekly Status Report (WSR)</td>
+            </tr>
+            <tr>
+              <td><strong>Report Banner Title</strong></td>
+              <td>Top-left dark navy executive banner above Key Highlights (auto-built from Program Code + Name + Release).</td>
+              <td><code>KR06 UOB TMRW - UOBS MyInfo upgrades – Nov release</code></td>
+            </tr>
+            <tr>
+              <td><strong>Test Phase Title</strong></td>
+              <td>Email greeting and Key Highlights phase status heading.</td>
+              <td><code>SIT Progression</code></td>
+            </tr>
+            <tr>
+              <td><strong>Test Phase - Feature Row</strong></td>
+              <td>Row label in <em>TEST SCHEDULE AND TEST EXECUTION SUMMARY</em>.</td>
+              <td><code>SIT Functional</code></td>
+            </tr>
+            <tr>
+              <td><strong>Highlights Feature Heading</strong></td>
+              <td>Subheading in Key Highlights and subtotal row in <em>TEST CASE EXECUTION DETAILS</em>.</td>
+              <td><code>MyInfo Upgrade – Agile Application</code></td>
+            </tr>
+            <tr>
+              <td><strong>Planned / Actual Dates</strong></td>
+              <td>Schedule Summary columns and fallback dates for stories without Jira dates.</td>
+              <td>Planned: <code>05-Oct-26</code> to <code>09-Oct-26</code></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3 style="margin:16px 0 8px;font-size:13.5px;color:var(--navy);">B. Selecting Projects, Multiple Versions, Cycles &amp; Defects</h3>
+        <div class="guide-grid-2">
+          <div class="guide-box">
+            <h3>Test Executions (Zephyr)</h3>
+            <ol>
+              <li>Search &amp; pick your <strong>Jira Project</strong> (e.g. <code>TMRW</code> or <code>KR06</code>).</li>
+              <li>Search &amp; select <strong>one or multiple Fix Version(s)</strong> — cycles from all selected versions load together cleanly (with version tags).</li>
+              <li>Use <strong>Filter cycles...</strong>, <strong>All</strong>, or <strong>None</strong> to pick the exact cycles you want. Nested Zephyr folders are fetched automatically.</li>
+              <li><strong>Multi-Phase Tip:</strong> If you select both Functional/Progression and Regression cycles together, the report automatically creates separate <em>SIT Functional</em> &amp; <em>SIT Regression</em> sections with subtotals!</li>
+            </ol>
+          </div>
+          <div class="guide-box">
+            <h3>Defects Scope (Avoid Unrelated Defects!)</h3>
+            <ul>
+              <li><strong>Recommended:</strong> Select your <strong>Jira Program/Project (<code>customfield_15309</code>)</strong> so Defects JQL only pulls defects for your program.</li>
+              <li><strong>Multiple Applications:</strong> Search &amp; select one or more Applications if you want to filter defects to specific apps; leave empty for all applications.</li>
+              <li><strong>Cycle-Linked Only Option:</strong> If your program doesn't use <code>Program/Project</code>, check <strong>Only fetch defects linked to selected Cycles / Test Cases</strong> right below the Defects JQL box.</li>
+              <li>You can always edit the auto-built <strong>Defects JQL Query</strong> directly before generating.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Edit, Copy & Download -->
+    <section class="card" id="step3">
+      <div class="card-head">
+        <div class="step-title">
+          <span class="step-num">4</span>
+          <div>
+            <h2>Step 3 in App: Quick-Edit, Copy to Outlook &amp; Download</h2>
+            <p class="muted">Fine-tune narrative highlights or remarks before pasting into your email client.</p>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="guide-grid-3">
+          <div class="guide-box">
+            <h3>✏️ Quick-Edit Before Sending</h3>
+            <ul>
+              <li>Click <strong>Edit Highlights / Dates / Remarks</strong> to customize bullets, footnote, or force Overall RAG.</li>
+              <li>Override per-story Planned/Latest dates, # Planned TCs, RAG color, or Remarks.</li>
+              <li>Fill in <strong>ETA Fix</strong> &amp; <strong>Remarks</strong> on Open Critical/High Defects, then click <strong>Apply Changes</strong>.</li>
+            </ul>
+          </div>
+          <div class="guide-box">
+            <h3>📧 Copy Directly to Outlook</h3>
+            <ul>
+              <li>Click <strong>📋 Copy Subject</strong> and paste into Outlook's Subject field.</li>
+              <li>Click <strong>📧 Copy Report for Email (Outlook / Gmail)</strong>.</li>
+              <li>Click inside Outlook's email body and press <strong>Ctrl + V</strong> — all tables, gray/navy headers, solid RAG fills, and clickable Jira links paste intact!</li>
+            </ul>
+          </div>
+          <div class="guide-box">
+            <h3>⬇️ Download Options</h3>
+            <ul>
+              <li><strong>Download HTML</strong>: Standalone email-ready <code>.html</code> snapshot.</li>
+              <li><strong>Download Excel (.xls)</strong>: Opens in Microsoft Excel with colored RAG cells &amp; tables.</li>
+              <li><strong>Download JSON</strong>: Raw structured snapshot for archive/audit.</li>
+              <li><strong>Print / PDF</strong>: Clean print-only view (hides all app controls).</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: Formulas & RAG -->
+    <section class="card" id="formulas">
+      <div class="card-head">
+        <div class="step-title">
+          <span class="step-num">5</span>
+          <div>
+            <h2>Calculation Formulas &amp; RAG Status Rules</h2>
+            <p class="muted">All percentages and defect matrices match the standard corporate DSR/WSR template.</p>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="guide-grid-2">
+          <div class="guide-box">
+            <h3>Execution Metrics</h3>
+            <ul>
+              <li><code># TC to be Executed</code> = <code># TC Designed/Built − # TC Not Applicable</code></li>
+              <li><code># TC Executed</code> = <code># TC Passed + # TC Failed</code></li>
+              <li><code># TC Not Executed</code> = <code># TC to be Executed − # TC Executed</code></li>
+              <li><code>% TC Execution</code> = <code># TC Executed ÷ # TC to be Executed</code></li>
+              <li><code>% TC Passed</code> = <code># TC Passed ÷ # TC Executed</code></li>
+              <li><code>% TC Failed</code> = <code># TC Failed ÷ # TC Executed</code></li>
+              <li><code>% TC Blocked</code> = <code># TC Blocked ÷ # TC to be Executed</code></li>
+            </ul>
+          </div>
+          <div class="guide-box">
+            <h3>Default RAG &amp; Defect Status Mapping</h3>
+            <ul>
+              <li><span class="rag-dot" style="background:#38761D;"></span><strong>GREEN</strong>: Pass rate ≥ 80% (configurable in Advanced Options) and no major blockers.</li>
+              <li><span class="rag-dot" style="background:#BF9000;"></span><strong>AMBER</strong>: Pass rate between 65%–79%, minor blockers, or execution gap ≥ 10%.</li>
+              <li><span class="rag-dot" style="background:#C00000;"></span><strong>RED</strong>: Blocked ≥ 20%, Pass rate &lt; 65%, or execution gap ≥ 30%.</li>
+              <li><strong>Defect Status Matrix</strong>: Always keeps the exact 15 corporate rows (<code>In Progress</code> → <code>Fix in Progress</code>; <code>Closed</code> → <code>Resolved</code>; <code>Rejected/Cancelled</code> → <code>Resolved with No Code Fix</code>).</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 6: Troubleshooting -->
+    <section class="card" id="faq">
+      <div class="card-head">
+        <div class="step-title">
+          <span class="step-num">6</span>
+          <div>
+            <h2>Troubleshooting &amp; FAQ</h2>
+            <p class="muted">Quick answers to the most common office laptop setup questions.</p>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <details class="faq-item" open>
+          <summary>Login says "Network fetch failed" or SSL certificate error</summary>
+          <p>Create a <code>.env</code> file in the project root with <code>ALLOW_INSECURE_TLS=1</code>, stop and restart <code>node server.js</code>, then connect again. Also prefer <strong>PAT / Bearer Token</strong> auth over Basic password if SSO is enforced.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Too many unrelated defects appear in the Defect Summary</summary>
+          <p>Make sure you select your <strong>Jira Program/Project (<code>customfield_15309</code>)</strong>, OR check <strong>Only fetch defects linked to selected Cycles / Test Cases</strong> below the Defects JQL box.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Zephyr Cycle shows 0 executions</summary>
+          <p>The tool automatically checks nested Zephyr Folders and falls back to ZQL <code>cycleName</code> search. If it still returns 0, verify the cycle actually has executions in Jira, or switch <strong>Test Execution Source</strong> to <strong>Zephyr ZQL Query</strong>.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Terminal logs show HTTP 429 (Rate Limit)</summary>
+          <p>Corporate Jira limits bursts of rapid API calls. The proxy automatically waits and retries, and loaded cycles are cached in memory so toggling Fix Versions won't re-hit Jira. If a burst occurs, wait 15–30 seconds and retry.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
