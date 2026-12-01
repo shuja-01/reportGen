@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DSR &amp; WSR Status Report Generator — Jira &amp; Zephyr</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/forms-editor.css" />
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="brand">
+      <div class="brand-icon">📊</div>
+      <div>
+        <h1>DSR &amp; WSR Status Report Generator</h1>
+        <p>Jira Data Center &amp; Zephyr Automated Email Reporting</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="modePill" class="pill pill-neutral"><span class="dot"></span><span id="modeText">Checking mode...</span></span>
+      <span id="jiraPill" class="pill pill-neutral"><span class="dot"></span><span id="jiraStatusText">Jira: Disconnected</span></span>
+      <span id="zephyrPill" class="pill pill-neutral"><span class="dot"></span><span id="zephyrStatusText">Zephyr: Not Verified</span></span>
+      <button id="loadSampleBtn" class="btn btn-secondary btn-sm" type="button">🧪 Load Sample Preview</button>
+      <button id="disconnectBtn" class="btn btn-ghost btn-sm hidden" type="button">Disconnect</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="corsBanner" class="banner banner-warn hidden no-print">
+      <strong>Direct Browser Mode Detected:</strong> Corporate Jira/Zephyr servers usually block direct browser requests (CORS).
+      For live office Jira/Zephyr fetching, run <code>node server.js</code> in this folder (zero npm install needed) and open
+      <code>http://localhost:8090</code>. You can still test the layout right now using <strong>Load Sample Preview</strong>.
+    </div>
+
+    <!-- STEP 1: JIRA & ZEPHYR LOGIN -->
+    <section class="card no-print" id="step1Card">
+      <div class="card-head">
+        <div class="step-title">
+          <span class="step-num">1</span>
+          <div>
+            <h2>Jira &amp; Zephyr Login Configuration</h2>
+            <p class="muted">Connect using your Jira Data Center PAT or credentials (Zephyr reuses Jira auth automatically).</p>
+          </div>
+        </div>
+        <button id="toggleStep1Btn" class="btn btn-ghost btn-sm" type="button">Hide</button>
+      </div>
+      <div id="step1Body" class="card-body">
+        <div class="form-grid grid-4">
+          <div class="field">
+            <label for="jiraUrl">Jira Base URL <span class="req">*</span></label>
+            <input id="jiraUrl" type="url" placeholder="https://jira.your-company.com" autocomplete="url" />
+          </div>
+          <div class="field">
+            <label for="authType">Auth Type <span class="req">*</span></label>
+            <select id="authType">
+              <option value="bearer" selected>PAT / Bearer Token (Recommended)</option>
+              <option value="basic">Basic (Data Center Login + Password)</option>
+              <option value="cloud">Jira Cloud (Email + API Token)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="jiraUser">Login ID / Username <span id="userReqStar" class="req hidden">*</span></label>
+            <input id="jiraUser" type="text" placeholder="Optional for PAT; required for Basic" autocomplete="username" />
+          </div>
+          <div class="field">
+            <label for="jiraSecret">Personal Access Token (PAT) / Password <span class="req">*</span></label>
+            <input id="jiraSecret" type="password" placeholder="Held in RAM only — never saved" autocomplete="current-password" />
+          </div>
+        </div>
+        <div class="action-row">
+          <button id="connectBtn" class="btn btn-primary" type="button">⚡ Connect &amp; Verify Jira + Zephyr</button>
+          <span id="connectFeedback" class="status-msg"></span>
+        </div>
+        <div class="security-note">
+          🔒 <strong>Read-Only &amp; Safe:</strong> Runs read-only Jira &amp; Zephyr APIs only. Credentials stay strictly in local memory and clear on disconnect or server exit.
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 2: MANDATORY REPORT DETAILS & SCOPE -->
+    <section class="card no-print" id="step2Card">
+      <div class="card-head">
+        <div class="step-title">
+          <span class="step-num">2</span>
+          <div>
+            <h2>Report Details &amp; Jira / Zephyr Scope</h2>
+            <p class="muted">Choose DSR or WSR, fill mandatory report details, pick Project &amp; Zephyr Cycles/ZQL, then generate.</p>
+          </div>
+        </div>
+        <button id="toggleStep2Btn" class="btn btn-ghost btn-sm" type="button">Hide</button>
+      </div>
+
+      <div id="step2Body" class="card-body">
+        <div class="report-type-bar">
+          <label class="field-inline-label">Report Type <span class="req">*</span></label>
+          <div class="segmented" role="radiogroup" aria-label="Report Type">
+            <button type="button" id="modeDsrBtn" class="seg-btn active" data-type="DSR">📅 Daily Status Report (DSR)</button>
+            <button type="button" id="modeWsrBtn" class="seg-btn" data-type="WSR">📆 Weekly Status Report (WSR)</button>
+          </div>
+        </div>
+
+        <div class="sub-panel">
+          <h3>A. Mandatory Report Metadata &amp; Schedule</h3>
+          <div class="form-grid grid-4">
+            <div class="field"><label for="reportDate">Report Date <span class="req">*</span></label><input id="reportDate" type="date" /></div>
+            <div class="field" id="asOfTimeWrap"><label for="asOfTime">As-Of Cut-Off Time</label><input id="asOfTime" type="text" value="6pm" placeholder="e.g. 6pm" /></div>
+            <div class="field hidden" id="weekStartWrap"><label for="weekStartDate">WSR Week Start Date <span class="req">*</span></label><input id="weekStartDate" type="date" /></div>
+            <div class="field hidden" id="weekEndWrap"><label for="weekEndDate">WSR Week End Date <span class="req">*</span></label><input id="weekEndDate" type="date" /></div>
+            <div class="field"><label for="senderName">Sender / Prepared By <span class="req">*</span></label><input id="senderName" type="text" placeholder="Auto-filled from Jira login" /></div>
+          </div>
+
+          <div class="form-grid grid-4">
+            <div class="field"><label for="programCode">Program Code</label><input id="programCode" type="text" placeholder="e.g. KR06" /></div>
+            <div class="field"><label for="programShortName">Program / Initiative Name <span class="req">*</span></label><input id="programShortName" type="text" placeholder="e.g. Digital Upgrades" /></div>
+            <div class="field"><label for="workstream">Workstream</label><input id="workstream" type="text" placeholder="e.g. WS1" /></div>
+            <div class="field"><label for="releaseLabel">Release Name <span class="req">*</span></label><input id="releaseLabel" type="text" placeholder="e.g. Nov 14 release" /></div>
+          </div>
+
+          <div class="form-grid grid-2">
+            <div class="field"><label for="bannerTitle">Report Banner Title <span class="req">*</span></label><input id="bannerTitle" type="text" placeholder="Auto-generated from above (editable)" /></div>
+            <div class="field"><label for="emailSubject">Email Subject Line <span class="req">*</span></label><input id="emailSubject" type="text" placeholder="Auto-generated from above (editable)" /></div>
+          </div>
+
+          <div class="form-grid grid-3">
+            <div class="field"><label for="testPhaseLabel">Test Phase Title <span class="req">*</span></label><input id="testPhaseLabel" type="text" value="SIT Progression" placeholder="e.g. SIT Progression / UAT" /></div>
+            <div class="field"><label for="testPhaseFeature">Test Phase - Feature Row <span class="req">*</span></label><input id="testPhaseFeature" type="text" placeholder="e.g. SIT Functional - Feature - Agile Application" /></div>
+            <div class="field"><label for="featureHeading">Highlights Feature Heading <span class="req">*</span></label><input id="featureHeading" type="text" placeholder="e.g. Feature – Agile Application" /></div>
+          </div>
+
+          <div class="form-grid grid-4">
+            <div class="field"><label for="plannedStartDate">Latest Planned Start Date <span class="req">*</span></label><input id="plannedStartDate" type="date" /></div>
+            <div class="field"><label for="plannedEndDate">Latest Planned End Date <span class="req">*</span></label><input id="plannedEndDate" type="date" /></div>
+            <div class="field"><label for="actualStartDate">Actual Start Date <span class="req">*</span></label><input id="actualStartDate" type="date" /></div>
+            <div class="field"><label for="actualEndDate">Actual End Date (blank if ongoing)</label><input id="actualEndDate" type="date" /></div>
+          </div>
+        </div>
+
+        <div class="sub-panel">
+          <h3>B. Jira &amp; Zephyr Data Fetch Scope</h3>
+          <div class="form-grid grid-4">
+            <div class="field"><label for="jiraProjectSelect">Jira Project <span class="req">*</span></label><select id="jiraProjectSelect" disabled><option value="">Connect to Jira first</option></select></div>
+            <div class="field"><label for="fixVersionSelect">Fix Version / Release</label><select id="fixVersionSelect" disabled><option value="-1">Unscheduled / All (-1)</option></select></div>
+            <div class="field"><label for="programProjectSelect">Jira Program/Project (customfield_15309)</label><select id="programProjectSelect" disabled><option value="">All / Optional</option></select></div>
+            <div class="field"><label for="applicationFilterSelect">Application Filter (Optional)</label><select id="applicationFilterSelect" disabled><option value="">All Applications</option></select></div>
+          </div>
+
+          <div class="form-grid grid-3">
+            <div class="field">
+              <label for="zephyrSourceMode">Test Execution Source <span class="req">*</span></label>
+              <select id="zephyrSourceMode">
+                <option value="cycles" selected>Zephyr Test Cycles (Recommended)</option>
+                <option value="zql">Zephyr ZQL Query</option>
+                <option value="jira_only">Jira Test Cases Only (Fallback)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="groupByMode">Group Execution Table Rows By</label>
+              <select id="groupByMode">
+                <option value="story" selected>Linked User Story / WorkPackage (Auto)</option>
+                <option value="folder">Zephyr Folder Name</option>
+                <option value="cycle">Zephyr Cycle Name</option>
+                <option value="application">Application</option>
+              </select>
+            </div>
+            <div class="field"><label for="defaultApplication">Default Application Code (Fallback)</label><input id="defaultApplication" type="text" value="WSM" placeholder="e.g. WSM / TMRW" /></div>
+          </div>
+
+          <div id="cyclesSourceBox" class="source-box">
+            <div class="source-box-head">
+              <strong>Select Zephyr Test Cycle(s) to Include</strong>
+              <button id="loadCyclesBtn" class="btn btn-secondary btn-sm" type="button" disabled>🔄 Load Zephyr Cycles</button>
+            </div>
+            <div id="cyclesListContainer" class="cycles-list muted">Connect to Jira and choose a Project (and optional Fix Version) to load Zephyr Test Cycles.</div>
+          </div>
+
+          <div id="zqlSourceBox" class="source-box hidden">
+            <div class="form-grid grid-2">
+              <div class="field"><label for="zqlQueryInput">Zephyr ZQL Query <span class="req">*</span></label><input id="zqlQueryInput" type="text" placeholder='e.g. project = "TMRW" AND fixVersion = "..."' /></div>
+              <div class="field"><label for="zqlEndpointInput">Zephyr ZQL Endpoint Path</label><input id="zqlEndpointInput" type="text" value="/rest/zapi/latest/zql/executeSearch" /></div>
+            </div>
+          </div>
+
+          <div id="jiraOnlySourceBox" class="source-box hidden">
+            <div class="field"><label for="tcFallbackJql">Jira Test Cases JQL <span class="req">*</span></label><input id="tcFallbackJql" type="text" placeholder='e.g. project = "TMRW" AND issuetype = "Test Cases"' /></div>
+          </div>
+
+          <div class="form-grid grid-2" style="margin-top:12px;">
+            <div class="field"><label for="defectJqlInput">Defects JQL Query (Auto-built, editable)</label><input id="defectJqlInput" type="text" placeholder="Auto-generated from Project / Program/Project / Application" /></div>
+            <div class="field"><label for="defectTestPhaseLabel">Defect Test Phase Fallback Label</label><input id="defectTestPhaseLabel" type="text" value="SIT - Progression" placeholder="e.g. SIT - Progression" /></div>
+          </div>
+
+          <details class="advanced-box">
+            <summary>⚙️ Advanced Options (RAG Thresholds, Ageing Mode &amp; Footnote)</summary>
+            <div class="form-grid grid-4" style="margin-top:10px;">
+              <div class="field">
+                <label for="overallRagOverride">Overall Status RAG</label>
+                <select id="overallRagOverride"><option value="" selected>Auto-Calculate</option><option value="GREEN">Force GREEN</option><option value="AMBER">Force AMBER</option><option value="RED">Force RED</option></select>
+              </div>
+              <div class="field">
+                <label for="ageingMode">Defect Ageing Basis</label>
+                <select id="ageingMode"><option value="calendar" selected>Calendar Days</option><option value="business">Business Days (Mon–Fri)</option></select>
+              </div>
+              <div class="field"><label for="ragGreenMinPass">Green Min Pass %</label><input id="ragGreenMinPass" type="number" min="0" max="100" value="80" /></div>
+              <div class="field"><label for="ragRedMinBlocked">Red Min Blocked %</label><input id="ragRedMinBlocked" type="number" min="0" max="100" value="20" /></div>
+            </div>
+            <div class="field" style="margin-top:10px;"><label for="footnoteInput">Report Footnote</label><input id="footnoteInput" type="text" placeholder="**Note: DSR reflects total count of test cases planned..." /></div>
+          </details>
+        </div>
+
+        <div class="generate-bar">
+          <button id="generateReportBtn" class="btn btn-primary btn-lg" type="button">🚀 Fetch Jira &amp; Zephyr Data and Generate Report</button>
+          <span id="fetchStatusText" class="status-msg"></span>
+        </div>
+        <div id="progressLog" class="progress-log hidden"></div>
+      </div>
+    </section>
+
+    <!-- STEP 3: REPORT PREVIEW, EDIT, COPY & DOWNLOAD -->
+    <section class="card hidden" id="step3Card">
+      <div class="card-head no-print">
+        <div class="step-title">
+          <span class="step-num">3</span>
+          <div>
+            <h2>Generated Status Report — Copy to Email or Download</h2>
+            <p class="muted">Formatted with Outlook-safe inline styles. Edit highlights, dates, RAG, or remarks below before copying.</p>
+          </div>
+        </div>
+        <button id="toggleEditorBtn" class="btn btn-secondary btn-sm" type="button">✏️ Edit Highlights / Dates / Remarks</button>
+      </div>
+
+      <div class="export-toolbar no-print">
+        <div class="subject-copy-row">
+          <label for="generatedSubjectBox"><strong>Email Subject:</strong></label>
+          <input id="generatedSubjectBox" type="text" readonly />
+          <button id="copySubjectBtn" class="btn btn-secondary btn-sm" type="button">📋 Copy Subject</button>
+        </div>
+        <div class="export-buttons">
+          <button id="copyEmailBtn" class="btn btn-success" type="button">📧 Copy Report for Email (Outlook / Gmail)</button>
+          <button id="downloadHtmlBtn" class="btn btn-primary btn-sm" type="button">⬇️ Download HTML</button>
+          <button id="downloadExcelBtn" class="btn btn-secondary btn-sm" type="button">📊 Download Excel (.xls)</button>
+          <button id="downloadJsonBtn" class="btn btn-ghost btn-sm" type="button">{ } Download JSON</button>
+          <button id="printReportBtn" class="btn btn-ghost btn-sm" type="button">🖨️ Print / PDF</button>
+        </div>
+      </div>
+
+      <div id="inlineEditorPanel" class="editor-panel hidden no-print">
+        <h3>Quick-Edit Report Content (Updates Preview Instantly)</h3>
+        <div class="form-grid grid-2">
+          <div class="field"><label for="editHighlightsTextarea">Key Highlights Bullets (one bullet per line)</label><textarea id="editHighlightsTextarea" rows="4"></textarea></div>
+          <div class="field">
+            <label for="editFootnoteInput">Footnote</label><input id="editFootnoteInput" type="text" />
+            <label for="editOverallRagSelect" style="margin-top:8px;">Overall Status RAG</label>
+            <select id="editOverallRagSelect"><option value="">Auto-Calculated</option><option value="GREEN">GREEN</option><option value="AMBER">AMBER</option><option value="RED">RED</option></select>
+          </div>
+        </div>
+        <div id="editWsrSection" class="form-grid grid-3 hidden" style="margin-top:10px;">
+          <div class="field"><label for="editWsrAccomplishments">Accomplishments This Week (1 per line)</label><textarea id="editWsrAccomplishments" rows="3"></textarea></div>
+          <div class="field"><label for="editWsrNextWeek">Planned Next Week (1 per line)</label><textarea id="editWsrNextWeek" rows="3"></textarea></div>
+          <div class="field"><label for="editWsrRisks">Risks &amp; Dependencies (1 per line)</label><textarea id="editWsrRisks" rows="3"></textarea></div>
+        </div>
+        <div class="editor-subtable-wrap"><h4>Execution Rows — Override Dates, Planned Count, RAG, or Remarks</h4><div id="editExecRowsContainer"></div></div>
+        <div class="editor-subtable-wrap"><h4>Open Critical &amp; High Defects — Override ETA Fix or Remarks</h4><div id="editDefectsContainer"></div></div>
+        <div class="action-row" style="margin-top:10px;">
+          <button id="applyEditsBtn" class="btn btn-primary btn-sm" type="button">✅ Apply Changes to Report</button>
+          <button id="closeEditorBtn" class="btn btn-ghost btn-sm" type="button">Close Editor</button>
+        </div>
+      </div>
+
+      <div class="report-canvas-wrap"><div id="reportPreviewContainer" class="report-canvas"></div></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api-transport.js"></script>
+  <script src="js/api-queries.js"></script>
+  <script src="js/report-helpers.js"></script>
+  <script src="js/report-engine.js"></script>
+  <script src="js/renderer-tables.js"></script>
+  <script src="js/report-renderer.js"></script>
+  <script src="js/export-utils.js"></script>
+  <script src="js/sample-data.js"></script>
+  <script src="js/app-editor.js"></script>
+  <script src="js/app-form.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

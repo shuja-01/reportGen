@@ -1,0 +1,435 @@
+/**
+ * Main UI Controller for DSR & WSR Status Report Generator.
+ * Handles Step 1 (Auth/Metadata), Step 2 (Jira/Zephyr Fetch), and Step 3 (Preview & Exports).
+ */
+
+(function () {
+  const Client = window.JiraZephyrClient;
+  const Engine = window.ReportEngine;
+  const Renderer = window.ReportRenderer;
+  const Export = window.ExportUtils;
+  const UI = window.AppEditor;
+  const Form = window.AppForm;
+  const { $, escapeHtml, showToast, setPill, appendLog, clearLog, todayIso, populateSelect } = UI;
+
+  let currentReportType = 'DSR';
+  let loadedCycles = [];
+  let currentModel = null;
+  let currentEmailHtml = '';
+  let currentPlainText = '';
+  let subjectManuallyEdited = false;
+  let bannerManuallyEdited = false;
+  let defectJqlManuallyEdited = false;
+
+  const syncTitleSubject = () =>
+    Form.updateAutoTitleAndSubject({ currentReportType, bannerManuallyEdited, subjectManuallyEdited });
+
+  function setReportType(type) {
+    currentReportType = type === 'WSR' ? 'WSR' : 'DSR';
+    const isWsr = currentReportType === 'WSR';
+    $('modeDsrBtn').classList.toggle('active', !isWsr);
+    $('modeWsrBtn').classList.toggle('active', isWsr);
+    $('asOfTimeWrap').classList.toggle('hidden', isWsr);
+    $('weekStartWrap').classList.toggle('hidden', !isWsr);
+    $('weekEndWrap').classList.toggle('hidden', !isWsr);
+
+    if (isWsr && !$('weekStartDate').value) {
+      $('weekStartDate').value = todayIso(-6);
+      $('weekEndDate').value = $('reportDate').value || todayIso();
+    }
+
+    subjectManuallyEdited = false;
+    syncTitleSubject();
+
+    if (currentModel) {
+      currentModel.meta.reportType = currentReportType;
+      currentModel.meta.weekStartDate = $('weekStartDate').value;
+      currentModel.meta.weekEndDate = $('weekEndDate').value;
+      currentModel.meta.emailSubject = $('emailSubject').value.trim();
+      currentModel.wsrSummary.weekStartLabel = Engine.formatDDMMMYYYY($('weekStartDate').value);
+      currentModel.wsrSummary.weekEndLabel = Engine.formatDDMMMYYYY($('weekEndDate').value);
+      renderCurrentReport();
+    }
+  }
+
+  function renderCurrentReport() {
+    if (!currentModel) return;
+    $('generatedSubjectBox').value = Renderer.buildEmailSubject(currentModel);
+    currentEmailHtml = Renderer.renderEmailHtml(currentModel);
+    currentPlainText = Renderer.renderPlainText(currentModel);
+    $('reportPreviewContainer').innerHTML = currentEmailHtml;
+    UI.populateInlineEditor(currentModel);
+  }
+
+  function onConnectedUiUpdate(info) {
+    setPill('jiraPill', 'jiraStatusText', `Jira: ${info.displayName || info.username}`, 'ok');
+    setPill(
+      'zephyrPill',
+      'zephyrStatusText',
+      info.zephyrAvailable ? 'Zephyr: Connected' : 'Zephyr: Check Cycle/ZQL',
+      info.zephyrAvailable ? 'ok' : 'warn'
+    );
+    $('disconnectBtn').classList.remove('hidden');
+    if (info.baseUrl) $('jiraUrl').value = info.baseUrl;
+    if (!$('senderName').value) $('senderName').value = info.displayName || info.username || '';
+    $('loadCyclesBtn').disabled = false;
+  }
+
+  async function loadJiraMetadataIntoUi() {
+    const fb = $('connectFeedback');
+    fb.className = 'status-msg';
+    try {
+      const meta = await Client.loadMetadata(msg => { fb.textContent = msg; });
+      const projSelect = $('jiraProjectSelect');
+      projSelect.innerHTML =
+        '<option value="">-- Select Jira Project --</option>' +
+        meta.projects
+          .map(p => `<option value="${escapeHtml(p.id)}" data-key="${escapeHtml(p.key)}">${escapeHtml(`${p.key} — ${p.name}`)}</option>`)
+          .join('');
+      projSelect.disabled = meta.projects.length === 0;
+
+      populateSelect($('programProjectSelect'), meta.programProjects, { defaultLabel: 'All / Optional Program/Project' });
+      $('programProjectSelect').disabled = false;
+      populateSelect($('applicationFilterSelect'), meta.applications, { defaultLabel: 'All Applications' });
+      $('applicationFilterSelect').disabled = false;
+
+      fb.className = 'status-msg ok';
+      fb.textContent = `Connected! Loaded ${meta.projects.length} projects, ${meta.programProjects.length} programs, ${meta.applications.length} applications.`;
+    } catch (err) {
+      fb.className = 'status-msg error';
+      fb.textContent = `Connected, but metadata load had warnings: ${err.message}`;
+    }
+  }
+
+  async function initApp() {
+    $('reportDate').value = todayIso();
+    $('plannedStartDate').value = todayIso(-14);
+    $('plannedEndDate').value = todayIso(7);
+    $('actualStartDate').value = todayIso(-14);
+    $('weekStartDate').value = todayIso(-6);
+    $('weekEndDate').value = todayIso();
+
+    const status = await Client.detectMode();
+    if (status.proxyActive) {
+      setPill('modePill', 'modeText', 'Local Proxy Active (CORS-Safe)', 'ok');
+      $('corsBanner').classList.add('hidden');
+    } else {
+      setPill('modePill', 'modeText', 'Direct Browser Mode', 'warn');
+      $('corsBanner').classList.remove('hidden');
+    }
+    if (status.defaultJiraUrl && !$('jiraUrl').value) $('jiraUrl').value = status.defaultJiraUrl;
+
+    if (status.connected && status.user) {
+      onConnectedUiUpdate({ ...status.user, zephyrAvailable: true });
+      await loadJiraMetadataIntoUi();
+    }
+  }
+
+  async function handleConnect() {
+    const baseUrl = $('jiraUrl').value.trim();
+    const authType = $('authType').value;
+    const username = $('jiraUser').value.trim();
+    const secret = $('jiraSecret').value;
+    const fb = $('connectFeedback');
+
+    if (!baseUrl || !secret) {
+      fb.className = 'status-msg error';
+      fb.textContent = 'Please enter Jira Base URL and PAT / Password.';
+      return;
+    }
+    if (authType !== 'bearer' && !username) {
+      fb.className = 'status-msg error';
+      fb.textContent = 'Login ID / Username is required for Basic or Cloud auth.';
+      return;
+    }
+
+    const btn = $('connectBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Connecting...';
+    fb.className = 'status-msg';
+    fb.textContent = 'Verifying credentials against Jira & Zephyr...';
+
+    try {
+      const res = await Client.connect({ baseUrl, username, secret, authType });
+      $('jiraSecret').value = '';
+      onConnectedUiUpdate(res);
+      await loadJiraMetadataIntoUi();
+      showToast(`Connected as ${res.displayName}`, 'ok');
+    } catch (err) {
+      setPill('jiraPill', 'jiraStatusText', 'Jira: Connection Failed', 'warn');
+      fb.className = 'status-msg error';
+      fb.textContent = err.message;
+      showToast('Jira connection failed', 'err');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '⚡ Connect & Verify Jira + Zephyr';
+    }
+  }
+
+  async function handleDisconnect() {
+    await Client.disconnect();
+    setPill('jiraPill', 'jiraStatusText', 'Jira: Disconnected', 'neutral');
+    setPill('zephyrPill', 'zephyrStatusText', 'Zephyr: Not Verified', 'neutral');
+    $('disconnectBtn').classList.add('hidden');
+    $('connectFeedback').textContent = 'Disconnected. Credentials cleared from memory.';
+    $('jiraProjectSelect').disabled = true;
+    $('fixVersionSelect').disabled = true;
+    $('loadCyclesBtn').disabled = true;
+    showToast('Disconnected & credentials cleared', 'ok');
+  }
+
+  async function handleProjectChange() {
+    const sel = $('jiraProjectSelect');
+    const projectId = sel.value;
+    const projectKey = sel.selectedOptions[0]?.dataset?.key || '';
+    const versionSelect = $('fixVersionSelect');
+    Form.updateAutoDefectJql(defectJqlManuallyEdited);
+
+    if (!projectId || !projectKey) {
+      versionSelect.innerHTML = '<option value="-1">Unscheduled / All (-1)</option>';
+      versionSelect.disabled = true;
+      return;
+    }
+
+    versionSelect.disabled = true;
+    versionSelect.innerHTML = '<option value="-1">Loading versions...</option>';
+    try {
+      const versions = await Client.getProjectVersions(projectKey);
+      versionSelect.innerHTML =
+        '<option value="-1">Unscheduled / All (-1)</option>' +
+        versions
+          .map(v => `<option value="${escapeHtml(v.id)}" data-name="${escapeHtml(v.name)}">${escapeHtml(v.name)}${v.releaseDate ? ` (${escapeHtml(v.releaseDate)})` : ''}</option>`)
+          .join('');
+      versionSelect.disabled = false;
+      await handleLoadCycles();
+    } catch (err) {
+      versionSelect.innerHTML = '<option value="-1">Unscheduled / All (-1)</option>';
+      versionSelect.disabled = false;
+      showToast(`Could not load versions: ${err.message}`, 'err');
+    }
+  }
+
+  async function handleLoadCycles() {
+    const projectId = $('jiraProjectSelect').value;
+    const versionId = $('fixVersionSelect').value || '-1';
+    const container = $('cyclesListContainer');
+    if (!projectId) { container.textContent = 'Select a Jira Project first.'; return; }
+
+    container.textContent = 'Loading Zephyr test cycles...';
+    try {
+      loadedCycles = await Client.getZephyrCycles(projectId, versionId);
+      if (loadedCycles.length === 0) {
+        container.innerHTML = '<span class="muted">No Zephyr cycles found for this Project &amp; Version. Try another Fix Version or switch to ZQL.</span>';
+        return;
+      }
+      container.innerHTML = loadedCycles
+        .map(
+          c => `
+          <label class="cycle-item">
+            <input type="checkbox" class="cycle-checkbox" value="${escapeHtml(c.id)}" checked />
+            <div>
+              <strong>${escapeHtml(c.name)}</strong>
+              <div class="cycle-meta">ID: ${escapeHtml(c.id)}${c.totalExecutions ? ` • ${c.totalExecutions} execs` : ''}${c.startDate || c.endDate ? ` • ${escapeHtml(c.startDate || '?')} → ${escapeHtml(c.endDate || '?')}` : ''}</div>
+            </div>
+          </label>`
+        )
+        .join('');
+    } catch (err) {
+      container.innerHTML = `<span style="color:#b91c1c;">Failed to load Zephyr cycles: ${escapeHtml(err.message)}. Switch to ZQL or Jira Fallback if needed.</span>`;
+    }
+  }
+
+  async function handleGenerateLiveReport() {
+    const missing = Form.validateMandatoryFields(currentReportType);
+    if (missing.length > 0) {
+      $('fetchStatusText').className = 'status-msg error';
+      $('fetchStatusText').textContent = `Missing mandatory fields: ${missing.join(', ')}`;
+      showToast('Please fill all mandatory fields highlighted in red', 'err');
+      return;
+    }
+
+    const btn = $('generateReportBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Fetching Jira & Zephyr Data...';
+    $('fetchStatusText').className = 'status-msg';
+    $('fetchStatusText').textContent = 'Fetching live data...';
+    clearLog();
+
+    try {
+      const meta = Form.collectFormMeta(currentReportType);
+      const projectId = $('jiraProjectSelect').value;
+      const versionId = $('fixVersionSelect').value || '-1';
+      const sourceMode = $('zephyrSourceMode').value;
+
+      let executions = [];
+      let testCaseIssues = [];
+      let selectedCycles = [];
+
+      if (sourceMode === 'cycles') {
+        const checkedIds = Array.from(document.querySelectorAll('.cycle-checkbox:checked')).map(cb => cb.value);
+        selectedCycles = loadedCycles.filter(c => checkedIds.includes(c.id));
+        appendLog(`Step 1/4: Fetching Zephyr executions from ${selectedCycles.length} cycle(s)...`);
+        for (const cyc of selectedCycles) {
+          const cycExecs = await Client.getZephyrExecutionsByCycle({
+            cycleId: cyc.id, projectId, versionId,
+            onProgress: (l, t) => { $('fetchStatusText').textContent = `Cycle "${cyc.name}": ${l}${t ? `/${t}` : ''}...`; }
+          });
+          cycExecs.forEach(ex => { if (!ex.cycleName) ex.cycleName = cyc.name; if (!ex.cycleId) ex.cycleId = cyc.id; });
+          executions.push(...cycExecs);
+          appendLog(`  • Cycle "${cyc.name}": ${cycExecs.length} executions.`);
+        }
+      } else if (sourceMode === 'zql') {
+        appendLog('Step 1/4: Searching Zephyr executions via ZQL...');
+        executions = await Client.searchZephyrByZql({
+          zqlQuery: $('zqlQueryInput').value.trim(),
+          zqlEndpoint: $('zqlEndpointInput').value.trim(),
+          onProgress: (l, t) => { $('fetchStatusText').textContent = `ZQL: ${l}${t ? `/${t}` : ''}...`; }
+        });
+        appendLog(`  • Retrieved ${executions.length} executions.`);
+      } else {
+        appendLog('Step 1/4: Fetching Test Cases directly from Jira...');
+        const res = await Client.searchJiraIssues($('tcFallbackJql').value.trim(), null, {
+          onProgress: (l, t) => { $('fetchStatusText').textContent = `Jira Test Cases: ${l}/${t}...`; }
+        });
+        testCaseIssues = res.issues;
+        appendLog(`  • Retrieved ${testCaseIssues.length} Jira Test Cases.`);
+      }
+
+      if (executions.length > 0) {
+        const tcKeys = [...new Set(executions.map(e => e.issueKey || e.key).filter(Boolean))];
+        appendLog(`Step 2/4: Enriching ${tcKeys.length} Jira Test Cases & linked Stories...`);
+        testCaseIssues = await Client.fetchJiraIssuesByKeys(tcKeys, null, (l, t) => {
+          $('fetchStatusText').textContent = `Jira Test Cases: ${l}/${t}...`;
+        });
+      }
+
+      const defectJql = $('defectJqlInput').value.trim();
+      let defectIssues = [];
+      if (defectJql) {
+        appendLog('Step 3/4: Fetching Jira Defects...');
+        const defRes = await Client.searchJiraIssues(defectJql, null, {
+          onProgress: (l, t) => { $('fetchStatusText').textContent = `Jira Defects: ${l}/${t}...`; }
+        });
+        defectIssues = defRes.issues;
+        appendLog(`  • Retrieved ${defectIssues.length} Jira Defects.`);
+      }
+
+      const existingKeys = new Set(defectIssues.map(d => d.key));
+      const extraKeys = new Set();
+      executions.forEach(ex => (ex.defects || []).forEach(d => {
+        const k = typeof d === 'string' ? d : d?.key;
+        if (k && !existingKeys.has(k)) extraKeys.add(k);
+      }));
+      if (extraKeys.size > 0) {
+        appendLog(`  • Fetching ${extraKeys.size} additional execution-linked defect(s)...`);
+        defectIssues.push(...(await Client.fetchJiraIssuesByKeys(Array.from(extraKeys))));
+      }
+
+      appendLog('Step 4/4: Aggregating metrics and rendering Outlook HTML...');
+      currentModel = Engine.buildReportModel({
+        meta, executions, testCaseIssues, defectIssues,
+        cycles: selectedCycles,
+        statusMap: Client.state.zephyrStatusMap,
+        dynamicFieldIds: Client.state.dynamicFieldIds
+      });
+
+      renderCurrentReport();
+      $('step3Card').classList.remove('hidden');
+      $('step3Card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      $('fetchStatusText').className = 'status-msg ok';
+      $('fetchStatusText').textContent = `Done! ${currentModel.executionRows.length} stories/workpackages, ${currentModel.allDefectsCount} defects.`;
+      appendLog('Report generation completed.');
+      showToast('Status report generated!', 'ok');
+    } catch (err) {
+      appendLog(`ERROR: ${err.message}`);
+      $('fetchStatusText').className = 'status-msg error';
+      $('fetchStatusText').textContent = `Failed: ${err.message}`;
+      showToast(`Report generation failed: ${err.message}`, 'err');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '🚀 Fetch Jira & Zephyr Data and Generate Report';
+    }
+  }
+
+  function handleLoadSamplePreview() {
+    const sample = window.SAMPLE_REPORT_DATA;
+    if (!sample) return;
+    const m = sample.meta;
+    Object.entries({
+      reportDate: m.reportDate, asOfTime: m.asOfTime, weekStartDate: m.weekStartDate, weekEndDate: m.weekEndDate,
+      senderName: m.senderName, programCode: m.programCode, programShortName: m.programShortName,
+      workstream: m.workstream, releaseLabel: m.releaseLabel, bannerTitle: m.bannerTitle,
+      testPhaseLabel: m.testPhaseLabel, testPhaseFeature: m.testPhaseFeature, featureHeading: m.featureHeading,
+      plannedStartDate: m.plannedStartDate, plannedEndDate: m.plannedEndDate,
+      actualStartDate: m.actualStartDate, actualEndDate: m.actualEndDate || '', footnoteInput: m.footnote
+    }).forEach(([id, val]) => { if ($(id)) $(id).value = val; });
+
+    subjectManuallyEdited = false;
+    bannerManuallyEdited = true;
+    syncTitleSubject();
+
+    currentModel = JSON.parse(JSON.stringify(sample.model));
+    currentModel.meta.reportType = currentReportType;
+    currentModel.meta.emailSubject = $('emailSubject').value.trim();
+    renderCurrentReport();
+    $('step3Card').classList.remove('hidden');
+    $('step3Card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    showToast(`Loaded ${currentReportType} sample preview!`, 'ok');
+  }
+
+  function bindEvents() {
+    $('authType').addEventListener('change', () => $('userReqStar').classList.toggle('hidden', $('authType').value === 'bearer'));
+    $('connectBtn').addEventListener('click', handleConnect);
+    $('disconnectBtn').addEventListener('click', handleDisconnect);
+    $('loadSampleBtn').addEventListener('click', handleLoadSamplePreview);
+    $('toggleStep1Btn').addEventListener('click', () => { $('toggleStep1Btn').textContent = $('step1Body').classList.toggle('hidden') ? 'Show' : 'Hide'; });
+    $('toggleStep2Btn').addEventListener('click', () => { $('toggleStep2Btn').textContent = $('step2Body').classList.toggle('hidden') ? 'Show' : 'Hide'; });
+    $('modeDsrBtn').addEventListener('click', () => setReportType('DSR'));
+    $('modeWsrBtn').addEventListener('click', () => setReportType('WSR'));
+
+    ['programCode', 'programShortName', 'workstream', 'releaseLabel', 'testPhaseLabel', 'reportDate', 'weekStartDate', 'weekEndDate']
+      .forEach(id => $(id).addEventListener('input', syncTitleSubject));
+    $('bannerTitle').addEventListener('input', () => { bannerManuallyEdited = Boolean($('bannerTitle').value.trim()); });
+    $('emailSubject').addEventListener('input', () => { subjectManuallyEdited = Boolean($('emailSubject').value.trim()); });
+    $('defectJqlInput').addEventListener('input', () => { defectJqlManuallyEdited = Boolean($('defectJqlInput').value.trim()); });
+
+    $('jiraProjectSelect').addEventListener('change', handleProjectChange);
+    $('fixVersionSelect').addEventListener('change', handleLoadCycles);
+    $('programProjectSelect').addEventListener('change', () => { defectJqlManuallyEdited = false; Form.updateAutoDefectJql(false); });
+    $('applicationFilterSelect').addEventListener('change', () => { defectJqlManuallyEdited = false; Form.updateAutoDefectJql(false); });
+    $('loadCyclesBtn').addEventListener('click', handleLoadCycles);
+    $('zephyrSourceMode').addEventListener('change', () => {
+      const mode = $('zephyrSourceMode').value;
+      $('cyclesSourceBox').classList.toggle('hidden', mode !== 'cycles');
+      $('zqlSourceBox').classList.toggle('hidden', mode !== 'zql');
+      $('jiraOnlySourceBox').classList.toggle('hidden', mode !== 'jira_only');
+    });
+
+    $('generateReportBtn').addEventListener('click', handleGenerateLiveReport);
+    $('toggleEditorBtn').addEventListener('click', () => $('inlineEditorPanel').classList.toggle('hidden'));
+    $('closeEditorBtn').addEventListener('click', () => $('inlineEditorPanel').classList.add('hidden'));
+    $('applyEditsBtn').addEventListener('click', () => {
+      UI.applyInlineEditsToModel(currentModel);
+      renderCurrentReport();
+      showToast('Report updated!', 'ok');
+    });
+
+    $('copyEmailBtn').addEventListener('click', async () => {
+      if (!currentEmailHtml) return;
+      try {
+        await Export.copyRichReport(currentEmailHtml, currentPlainText, $('reportPreviewContainer'));
+        showToast('Report copied! Press Ctrl+V in Outlook/Gmail to paste.', 'ok');
+      } catch (err) { showToast(`Copy failed: ${err.message}`, 'err'); }
+    });
+    $('copySubjectBtn').addEventListener('click', async () => {
+      const ok = await Export.copyPlainText($('generatedSubjectBox').value);
+      showToast(ok ? 'Email subject copied!' : 'Could not copy subject', ok ? 'ok' : 'err');
+    });
+    $('downloadHtmlBtn').addEventListener('click', () => currentEmailHtml && showToast(`Downloaded ${Export.downloadHtml($('generatedSubjectBox').value, currentEmailHtml)}`, 'ok'));
+    $('downloadExcelBtn').addEventListener('click', () => currentEmailHtml && showToast(`Downloaded ${Export.downloadExcel($('generatedSubjectBox').value, currentEmailHtml)}`, 'ok'));
+    $('downloadJsonBtn').addEventListener('click', () => currentModel && showToast(`Downloaded ${Export.downloadJson($('generatedSubjectBox').value, currentModel)}`, 'ok'));
+    $('printReportBtn').addEventListener('click', () => window.print());
+  }
+
+  document.addEventListener('DOMContentLoaded', () => { bindEvents(); initApp(); });
+})();
