@@ -180,13 +180,19 @@
   }
 
   let projectReqSeq = 0;
+  let cycleReqSeq = 0;
 
   async function handleProjectChange() {
     const seq = ++projectReqSeq;
+    cycleReqSeq += 1; // Cancel any in-flight cycle loads from previous project
+    loadedCycles = [];
+    Client.clearCycleCache?.();
+
     const sel = $('jiraProjectSelect');
     const projectId = sel.value;
     const projectKey = sel.selectedOptions[0]?.dataset?.key || '';
     const versionSelect = $('fixVersionSelect');
+    const cycleBox = $('cyclesListContainer');
     projectDefectTypes = ['Defect'];
     Form.updateAutoDefectJql(defectJqlManuallyEdited, projectDefectTypes);
 
@@ -195,6 +201,7 @@
       versionSelect.dataset.loading = '0';
       versionSelect.disabled = true;
       window.SearchableSelect?.refresh(versionSelect);
+      cycleBox.textContent = 'Select a Jira Project and Fix Version(s) to load Zephyr Test Cycles.';
       return;
     }
 
@@ -202,10 +209,13 @@
     versionSelect.disabled = true;
     versionSelect.innerHTML = '<option value="-1">Loading versions...</option>';
     window.SearchableSelect?.refresh(versionSelect);
+    cycleBox.textContent = 'Loading project versions...';
 
+    let versionCount = 0;
     try {
       const versions = await Client.getProjectVersions(projectKey);
       if (seq !== projectReqSeq) return;
+      versionCount = versions.length;
       versionSelect.innerHTML =
         '<option value="-1">Unscheduled / All (-1)</option>' +
         versions
@@ -224,7 +234,7 @@
     }
 
     if (seq !== projectReqSeq) return;
-    await handleLoadCycles();
+    cycleBox.innerHTML = `<span class="muted">Loaded ${versionCount} version(s). Select one or more Fix Version(s) above (or "Unscheduled / All (-1)") to load related Zephyr Test Cycles.</span>`;
 
     // Detect valid defect issue types sequentially (avoids hitting Jira rate limit alongside /versions)
     Client.getProjectDetails(projectKey).then(proj => {
@@ -239,54 +249,45 @@
     });
   }
 
-  async function handleLoadCycles() {
+  async function handleLoadCycles({ forceRefresh = false } = {}) {
+    const seq = ++cycleReqSeq;
     const projectId = $('jiraProjectSelect').value;
-    const selectedVersionOpts = Array.from($('fixVersionSelect').selectedOptions).filter(o => o.value !== '');
-    const versionsToLoad = selectedVersionOpts.length > 0
-      ? selectedVersionOpts.map(o => ({ id: o.value, name: o.dataset.name || o.textContent.trim() }))
-      : [{ id: '-1', name: 'Unscheduled' }];
     const container = $('cyclesListContainer');
     if (!projectId) { container.textContent = 'Select a Jira Project first.'; return; }
 
-    container.textContent = `Loading Zephyr test cycles for ${versionsToLoad.length} version(s)...`;
+    const selectedVersionOpts = Array.from($('fixVersionSelect').selectedOptions).filter(o => o.value !== '');
+    if (selectedVersionOpts.length === 0) {
+      loadedCycles = [];
+      container.innerHTML = '<span class="muted">Select one or more Fix Version(s) above (or "Unscheduled / All (-1)") to load related Zephyr Test Cycles.</span>';
+      return;
+    }
+
+    const versionsToLoad = selectedVersionOpts.map(o => ({ id: o.value, name: o.dataset.name || o.textContent.trim() }));
+    container.textContent = `Loading Zephyr test cycles for ${versionsToLoad.length} selected version(s)...`;
     try {
       const combined = [];
       const seenKeys = new Set();
 
-      for (const ver of versionsToLoad) {
-        const list = await Client.getZephyrCycles(projectId, ver.id);
+      for (let i = 0; i < versionsToLoad.length; i++) {
+        if (seq !== cycleReqSeq) return;
+        const ver = versionsToLoad[i];
+        const list = await Client.getZephyrCycles(projectId, ver.id, { forceRefresh });
+        if (seq !== cycleReqSeq) return;
         for (const c of list) {
           const compositeKey = `${c.id}::${ver.id}`;
           if (seenKeys.has(compositeKey)) continue;
           seenKeys.add(compositeKey);
-          combined.push({
-            ...c,
-            versionId: ver.id,
-            versionName: c.versionName || ver.name,
-            _compositeKey: compositeKey
-          });
+          combined.push({ ...c, versionId: ver.id, versionName: c.versionName || ver.name, _compositeKey: compositeKey });
         }
+        if (i + 1 < versionsToLoad.length) await Client.sleep(200);
       }
 
+      if (seq !== cycleReqSeq) return;
       loadedCycles = combined;
-      if (loadedCycles.length === 0) {
-        container.innerHTML = '<span class="muted">No Zephyr cycles found for the selected Project &amp; Version(s). Pick another Fix Version or switch to ZQL.</span>';
-        return;
-      }
-      container.innerHTML = loadedCycles
-        .map(
-          c => `
-          <label class="cycle-item">
-            <input type="checkbox" class="cycle-checkbox" value="${escapeHtml(c._compositeKey)}" checked />
-            <div>
-              <strong>${escapeHtml(c.name)}</strong>
-              <div class="cycle-meta">${c.versionName ? `${escapeHtml(c.versionName)} • ` : ''}ID: ${escapeHtml(c.id)}${c.totalExecutions ? ` • ${c.totalExecutions} execs` : ''}${c.startDate || c.endDate ? ` • ${escapeHtml(c.startDate || '?')} → ${escapeHtml(c.endDate || '?')}` : ''}</div>
-            </div>
-          </label>`
-        )
-        .join('');
+      UI.renderCyclesList(container, loadedCycles);
     } catch (err) {
-      container.innerHTML = `<span style="color:#b91c1c;">Failed to load Zephyr cycles: ${escapeHtml(err.message)}. Switch to ZQL or Jira Fallback if needed.</span>`;
+      if (seq !== cycleReqSeq) return;
+      container.innerHTML = `<span style="color:#b91c1c;">Failed to load Zephyr cycles: ${escapeHtml(err.message)}.</span>`;
     }
   }
 
@@ -442,11 +443,11 @@
     let cycleDebounceTimer = null;
     $('fixVersionSelect').addEventListener('change', () => {
       clearTimeout(cycleDebounceTimer);
-      cycleDebounceTimer = setTimeout(handleLoadCycles, 300);
+      cycleDebounceTimer = setTimeout(() => handleLoadCycles({ forceRefresh: false }), 450);
     });
     $('programProjectSelect').addEventListener('change', () => { defectJqlManuallyEdited = false; Form.updateAutoDefectJql(false, projectDefectTypes); });
     $('applicationFilterSelect').addEventListener('change', () => { defectJqlManuallyEdited = false; Form.updateAutoDefectJql(false, projectDefectTypes); });
-    $('loadCyclesBtn').addEventListener('click', handleLoadCycles);
+    $('loadCyclesBtn').addEventListener('click', () => handleLoadCycles({ forceRefresh: true }));
     $('selectAllCyclesBtn').addEventListener('click', () => {
       document.querySelectorAll('.cycle-item:not(.hidden) .cycle-checkbox').forEach(cb => { cb.checked = true; });
     });

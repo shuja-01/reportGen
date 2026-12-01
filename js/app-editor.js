@@ -189,6 +189,23 @@ window.AppEditor = (function () {
     }).forEach(([id, val]) => { if ($(id)) $(id).value = val; });
   }
 
+  function renderCyclesList(container, cycles) {
+    if (!cycles || cycles.length === 0) {
+      container.innerHTML = '<span class="muted">No Zephyr cycles found for the selected Fix Version(s). Pick another Fix Version or switch to ZQL.</span>';
+      return;
+    }
+    container.innerHTML = cycles
+      .map(c => `
+        <label class="cycle-item">
+          <input type="checkbox" class="cycle-checkbox" value="${escapeHtml(c._compositeKey)}" checked />
+          <div>
+            <strong>${escapeHtml(c.name)}</strong>
+            <div class="cycle-meta">${c.versionName ? `${escapeHtml(c.versionName)} • ` : ''}ID: ${escapeHtml(c.id)}${c.totalExecutions ? ` • ${c.totalExecutions} execs` : ''}${c.startDate || c.endDate ? ` • ${escapeHtml(c.startDate || '?')} → ${escapeHtml(c.endDate || '?')}` : ''}</div>
+          </div>
+        </label>`)
+      .join('');
+  }
+
   return {
     $,
     escapeHtml,
@@ -200,6 +217,7 @@ window.AppEditor = (function () {
     populateSelect,
     populateInlineEditor,
     applyInlineEditsToModel,
-    fillFormFromSampleMeta
+    fillFormFromSampleMeta,
+    renderCyclesList
   };
 })();

@@ -97,14 +97,31 @@
       .sort((a, b) => (b.releaseDate || '').localeCompare(a.releaseDate || '') || a.name.localeCompare(b.name));
   }
 
-  async function getZephyrCycles(projectId, versionId = '-1') {
-    const vid = versionId || '-1';
+  const cycleCache = new Map();
+
+  function clearCycleCache() {
+    cycleCache.clear();
+  }
+
+  async function getZephyrCycles(projectId, versionId = '-1', { forceRefresh = false } = {}) {
+    const vid = String(versionId || '-1');
+    const cacheKey = `${projectId}::${vid}`;
+    if (!forceRefresh && cycleCache.has(cacheKey)) {
+      return cycleCache.get(cacheKey).map(c => ({ ...c }));
+    }
+
     const data = await request(
       `/rest/zapi/latest/cycle?projectId=${encodeURIComponent(projectId)}&versionId=${encodeURIComponent(vid)}`
     );
 
     const cycles = [];
     const seen = new Set();
+
+    // If Zephyr nests response by versionId key (e.g. { "48614": [...] }), target ONLY the requested vid
+    const rootSource =
+      data && typeof data === 'object' && !Array.isArray(data) && Array.isArray(data[vid])
+        ? data[vid]
+        : data;
 
     function extractFromObj(obj) {
       if (!obj || typeof obj !== 'object') return;
@@ -114,8 +131,21 @@
       }
       for (const [key, val] of Object.entries(obj)) {
         if (key === 'recordsCount') continue;
-        if (val && typeof val === 'object' && !Array.isArray(val) && val.name) {
-          const cid = String(val.id || key);
+        // Skip nested arrays belonging to OTHER versionIds
+        if (Array.isArray(val)) {
+          if (/^-?\d+$/.test(key) && key !== vid) continue;
+          val.forEach(entry => {
+            if (entry && typeof entry === 'object') extractFromObj(entry);
+          });
+          continue;
+        }
+        if (val && typeof val === 'object' && val.name) {
+          const cid = String(val.id ?? key);
+          const itemVid = val.versionId != null ? String(val.versionId) : vid;
+          // Strictly keep ONLY cycles matching the requested versionId (and drop Ad hoc -1 when a real version is selected)
+          if (itemVid !== vid) continue;
+          if (vid !== '-1' && cid === '-1') continue;
+
           if (!seen.has(cid)) {
             seen.add(cid);
             cycles.push({
@@ -126,22 +156,20 @@
               environment: val.environment || '',
               startDate: val.startDate || '',
               endDate: val.endDate || '',
-              versionId: String(val.versionId || vid),
+              versionId: vid,
               versionName: val.versionName || '',
               projectId: String(val.projectId || projectId),
               totalExecutions: Number(val.totalExecutions || 0)
             });
           }
-        } else if (Array.isArray(val)) {
-          val.forEach(entry => {
-            if (entry && typeof entry === 'object') extractFromObj(entry);
-          });
         }
       }
     }
 
-    extractFromObj(data);
-    return cycles.sort((a, b) => a.name.localeCompare(b.name));
+    extractFromObj(rootSource);
+    cycles.sort((a, b) => a.name.localeCompare(b.name));
+    cycleCache.set(cacheKey, cycles);
+    return cycles.map(c => ({ ...c }));
   }
 
   async function getZephyrFolders(cycleId, projectId, versionId = '-1') {
@@ -353,6 +381,7 @@
     getProjectDetails,
     getProjectVersions,
     getZephyrCycles,
+    clearCycleCache,
     getZephyrFolders,
     getZephyrExecutionsByCycle,
     searchZephyrByZql,
