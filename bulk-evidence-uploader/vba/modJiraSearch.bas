@@ -2,7 +2,7 @@ Attribute VB_Name = "modJiraSearch"
 Option Explicit
 
 ' =============================================================================
-' modJiraSearch — Paginated JQL Test Case Fetcher (1,000+ Test Cases)
+' modJiraSearch - Paginated JQL Test Case Fetcher (1,000+ Test Cases)
 ' Fetches Issue Key, Numeric Issue ID, and Summary in a single paginated
 ' POST /rest/api/latest/search flow, eliminating 1,000 individual Jira calls.
 ' =============================================================================

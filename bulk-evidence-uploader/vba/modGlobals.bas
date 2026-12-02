@@ -2,7 +2,7 @@ Attribute VB_Name = "modGlobals"
 Option Explicit
 
 ' =============================================================================
-' modGlobals — Shared Constants, RAM-Only Session State & Utility Helpers
+' modGlobals - Shared Constants, RAM-Only Session State & Utility Helpers
 ' =============================================================================
 
 ' Worksheet Names
@@ -143,6 +143,6 @@ End Sub
 ' -----------------------------------------------------------------------------
 Public Sub RequestStopRun()
     gStopRequested = True
-    Application.StatusBar = "Stop requested — finishing current item..."
+    Application.StatusBar = "Stop requested - finishing current item..."
     WriteRunLog "CONTROL", "WARN", "User requested graceful stop."
 End Sub

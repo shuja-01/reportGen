@@ -2,7 +2,7 @@ Attribute VB_Name = "modEvidenceMatcher"
 Option Explicit
 
 ' =============================================================================
-' modEvidenceMatcher — High-Speed O(N) Evidence File Indexer & Jira Key Matcher
+' modEvidenceMatcher - High-Speed O(N) Evidence File Indexer & Jira Key Matcher
 '
 ' Scans a single folder (or nested subfolders) ONCE, extracts all Jira Issue Keys
 ' matching [A-Z][A-Z0-9]+-\d+ from every filename using VBScript.RegExp with
@@ -215,7 +215,9 @@ NextFile:
 
     If includeSubfolders Then
         For Each subFld In fld.SubFolders
-            IndexFolderRecursive subFld, True, regex, fileIndex, unmatchedList, scannedCount
+            If LCase$(subFld.Name) <> LCase$(NORMALIZED_SUBFOLDER) Then
+                IndexFolderRecursive subFld, True, regex, fileIndex, unmatchedList, scannedCount
+            End If
         Next subFld
     End If
 End Sub

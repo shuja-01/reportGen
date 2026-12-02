@@ -2,9 +2,88 @@ Attribute VB_Name = "modAuth"
 Option Explicit
 
 ' =============================================================================
-' modAuth — Base64 Encoding, Basic / Bearer PAT Auth & Jira Login Verification
-' Pure .bas implementation (zero .frm/.frx dependency — compiles on every Excel)
+' modAuth - Base64 Encoding, Masked Windows Security Login & Jira Verification
+' Uses native Windows CredUIPromptForWindowsCredentialsW (credui.dll) for a
+' masked password dialog (****) with zero .frm/.frx dependency (32 & 64-bit).
 ' =============================================================================
+
+Private Const CREDUIWIN_GENERIC As Long = &H1
+Private Const ERROR_SUCCESS As Long = 0
+Private Const ERROR_CANCELLED As Long = 1223
+
+#If VBA7 Then
+    Private Type CREDUI_INFO
+        cbSize As Long
+        hwndParent As LongPtr
+        pszMessageText As LongPtr
+        pszCaptionText As LongPtr
+        hbmBanner As LongPtr
+    End Type
+
+    Private Declare PtrSafe Function CredUIPromptForWindowsCredentialsW Lib "credui.dll" ( _
+        ByRef pUiInfo As CREDUI_INFO, _
+        ByVal dwAuthError As Long, _
+        ByRef pulAuthPackage As Long, _
+        ByVal pvInAuthBuffer As LongPtr, _
+        ByVal ulInAuthBufferSize As Long, _
+        ByRef ppvOutAuthBuffer As LongPtr, _
+        ByRef pulOutAuthBufferSize As Long, _
+        ByRef pfSave As Long, _
+        ByVal dwFlags As Long _
+    ) As Long
+
+    Private Declare PtrSafe Function CredUnPackAuthenticationBufferW Lib "credui.dll" ( _
+        ByVal dwFlags As Long, _
+        ByVal pAuthBuffer As LongPtr, _
+        ByVal cbAuthBuffer As Long, _
+        ByVal pszUserName As LongPtr, _
+        ByRef pcchMaxUserName As Long, _
+        ByVal pszDomainName As LongPtr, _
+        ByRef pcchMaxDomainName As Long, _
+        ByVal pszPassword As LongPtr, _
+        ByRef pcchMaxPassword As Long _
+    ) As Long
+
+    Private Declare PtrSafe Sub CoTaskMemFree Lib "ole32.dll" ( _
+        ByVal pv As LongPtr _
+    )
+#Else
+    Private Type CREDUI_INFO
+        cbSize As Long
+        hwndParent As Long
+        pszMessageText As Long
+        pszCaptionText As Long
+        hbmBanner As Long
+    End Type
+
+    Private Declare Function CredUIPromptForWindowsCredentialsW Lib "credui.dll" ( _
+        ByRef pUiInfo As CREDUI_INFO, _
+        ByVal dwAuthError As Long, _
+        ByRef pulAuthPackage As Long, _
+        ByVal pvInAuthBuffer As Long, _
+        ByVal ulInAuthBufferSize As Long, _
+        ByRef ppvOutAuthBuffer As Long, _
+        ByRef pulOutAuthBufferSize As Long, _
+        ByRef pfSave As Long, _
+        ByVal dwFlags As Long _
+    ) As Long
+
+    Private Declare Function CredUnPackAuthenticationBufferW Lib "credui.dll" ( _
+        ByVal dwFlags As Long, _
+        ByVal pAuthBuffer As Long, _
+        ByVal cbAuthBuffer As Long, _
+        ByVal pszUserName As Long, _
+        ByRef pcchMaxUserName As Long, _
+        ByVal pszDomainName As Long, _
+        ByRef pcchMaxDomainName As Long, _
+        ByVal pszPassword As Long, _
+        ByRef pcchMaxPassword As Long _
+    ) As Long
+
+    Private Declare Sub CoTaskMemFree Lib "ole32.dll" ( _
+        ByVal pv As Long _
+    )
+#End If
 
 Public Function EncodeBase64(ByVal plainText As String) As String
     On Error GoTo ErrHandler
@@ -118,11 +197,110 @@ Public Function EnsureJiraLogin() As Boolean
 End Function
 
 ' -----------------------------------------------------------------------------
-' Prompt user for Jira credentials (RAM only — never written to any cell)
+' Show native Windows Security credential dialog (password is masked as ****)
+' -----------------------------------------------------------------------------
+Private Function ShowMaskedCredentialDialog( _
+    ByVal captionText As String, _
+    ByVal messageText As String, _
+    ByRef outUser As String, _
+    ByRef outPassword As String _
+) As Boolean
+    On Error GoTo ErrHandler
+
+    Dim uiInfo As CREDUI_INFO
+    Dim authPackage As Long
+    Dim outBufSize As Long
+    Dim saveFlag As Long
+    Dim apiRes As Long
+    Dim unpackOk As Long
+    Dim userBuf As String
+    Dim domainBuf As String
+    Dim passBuf As String
+    Dim userLen As Long
+    Dim domainLen As Long
+    Dim passLen As Long
+
+#If VBA7 Then
+    Dim outBufPtr As LongPtr
+#Else
+    Dim outBufPtr As Long
+#End If
+
+    ShowMaskedCredentialDialog = False
+    outUser = ""
+    outPassword = ""
+
+    uiInfo.cbSize = LenB(uiInfo)
+    uiInfo.hwndParent = Application.hWnd
+    uiInfo.pszCaptionText = StrPtr(captionText)
+    uiInfo.pszMessageText = StrPtr(messageText)
+    uiInfo.hbmBanner = 0
+
+    authPackage = 0
+    outBufPtr = 0
+    outBufSize = 0
+    saveFlag = 0
+
+    apiRes = CredUIPromptForWindowsCredentialsW( _
+        uiInfo, 0, authPackage, 0, 0, outBufPtr, outBufSize, saveFlag, CREDUIWIN_GENERIC)
+
+    If apiRes = ERROR_CANCELLED Then
+        GoTo CleanExit
+    End If
+
+    If apiRes <> ERROR_SUCCESS Or outBufPtr = 0 Or outBufSize = 0 Then
+        WriteRunLog "AUTH", "WARN", "Windows Credential dialog returned code " & apiRes
+        GoTo CleanExit
+    End If
+
+    userLen = 256
+    domainLen = 256
+    passLen = 512
+    userBuf = String$(userLen, vbNullChar)
+    domainBuf = String$(domainLen, vbNullChar)
+    passBuf = String$(passLen, vbNullChar)
+
+    unpackOk = CredUnPackAuthenticationBufferW( _
+        0, outBufPtr, outBufSize, _
+        StrPtr(userBuf), userLen, _
+        StrPtr(domainBuf), domainLen, _
+        StrPtr(passBuf), passLen)
+
+    If unpackOk <> 0 Then
+        outUser = StripNullChars(userBuf)
+        outPassword = StripNullChars(passBuf)
+        ShowMaskedCredentialDialog = True
+    Else
+        WriteRunLog "AUTH", "ERROR", "Failed to unpack credentials buffer from Windows Security dialog."
+    End If
+
+CleanExit:
+    If outBufPtr <> 0 Then CoTaskMemFree outBufPtr
+    Exit Function
+
+ErrHandler:
+    WriteRunLog "AUTH", "ERROR", "ShowMaskedCredentialDialog error: " & Err.Description
+    Resume CleanExit
+End Function
+
+Private Function StripNullChars(ByVal rawText As String) As String
+    Dim nullPos As Long
+    nullPos = InStr(1, rawText, vbNullChar)
+    If nullPos > 0 Then
+        StripNullChars = Left$(rawText, nullPos - 1)
+    Else
+        StripNullChars = rawText
+    End If
+End Function
+
+' -----------------------------------------------------------------------------
+' Prompt user for Jira credentials via masked Windows Security prompt (RAM only)
 ' -----------------------------------------------------------------------------
 Public Function PromptAndLoginJira() As Boolean
     Dim jiraUrl As String
     Dim authMode As String
+    Dim captionText As String
+    Dim promptMsg As String
     Dim userVal As String
     Dim secretVal As String
 
@@ -139,21 +317,33 @@ Public Function PromptAndLoginJira() As Boolean
     If LCase$(authMode) <> "bearer" Then authMode = "Basic"
     gAuthType = authMode
 
+    If LCase$(authMode) = "bearer" Then
+        captionText = "Jira Login - Bearer PAT (Masked)"
+        promptMsg = "Jira URL: " & jiraUrl & vbCrLf & _
+                    "Enter any label (e.g. PAT) in User name and paste your Personal Access Token in Password. Kept in RAM only."
+    Else
+        captionText = "Jira Login - Basic Auth (Masked)"
+        promptMsg = "Jira URL: " & jiraUrl & vbCrLf & _
+                    "Enter your Jira Username and Password (masked). Credentials are kept in RAM only and never saved to Excel."
+    End If
+
+    If Not ShowMaskedCredentialDialog(captionText, promptMsg, userVal, secretVal) Then
+        Exit Function
+    End If
+
     If LCase$(authMode) <> "bearer" Then
-        userVal = Trim$(InputBox("Jira URL: " & jiraUrl & vbCrLf & _
-                                 "Auth Mode: Basic" & vbCrLf & vbCrLf & _
-                                 "Enter your Jira Username / Login ID:", _
-                                 "Jira Login (1 of 2)", gUsername))
-        If userVal = "" Then Exit Function
+        userVal = Trim$(userVal)
+        If userVal = "" Then
+            MsgBox "Username cannot be empty for Basic authentication.", vbExclamation, "Jira Login"
+            Exit Function
+        End If
         gUsername = userVal
     End If
 
-    secretVal = InputBox("Jira URL: " & jiraUrl & vbCrLf & _
-                         "Auth Mode: " & authMode & IIf(LCase$(authMode) <> "bearer", " (" & gUsername & ")", "") & vbCrLf & vbCrLf & _
-                         "Enter your " & IIf(LCase$(authMode) = "bearer", "Personal Access Token (PAT):", "Jira Password:") & vbCrLf & _
-                         "(Stored in RAM only — never saved to Excel)", _
-                         "Jira Login (Credentials)")
-    If Trim$(secretVal) = "" Then Exit Function
+    If Trim$(secretVal) = "" Then
+        MsgBox "Password / Token cannot be empty.", vbExclamation, "Jira Login"
+        Exit Function
+    End If
 
     gSecret = secretVal
     gLoginSubmitted = True

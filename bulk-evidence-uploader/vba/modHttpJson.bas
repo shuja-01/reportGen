@@ -2,7 +2,7 @@ Attribute VB_Name = "modHttpJson"
 Option Explicit
 
 ' =============================================================================
-' modHttpJson — Resilient HTTP Client (WinHTTP 5.1) + Safe JSON Helpers
+' modHttpJson - Resilient HTTP Client (WinHTTP 5.1) + Safe JSON Helpers
 ' Handles corporate SSL, X-Atlassian-Token, HTTP 429 Retry-After backoff,
 ' and zero-dependency JSON extraction for Jira & Zephyr responses.
 ' =============================================================================
@@ -87,7 +87,7 @@ Public Function HttpJsonRequest( _
             If waitSec > 60 Then waitSec = 60
 
             Application.StatusBar = "Rate limited (HTTP 429). Waiting " & CLng(waitSec) & "s (retry " & attempt & "/" & maxRetries & ")..."
-            WriteRunLog "HTTP", "WARN", "HTTP 429 on " & requestUrl & " — waiting " & CLng(waitSec) & "s (attempt " & attempt & ")"
+            WriteRunLog "HTTP", "WARN", "HTTP 429 on " & requestUrl & " - waiting " & CLng(waitSec) & "s (attempt " & attempt & ")"
             Set http = Nothing
             PauseSeconds waitSec
         Else

@@ -2,7 +2,7 @@ Attribute VB_Name = "modWorkbookSetup"
 Option Explicit
 
 ' =============================================================================
-' modWorkbookSetup — 1-Click Workbook Layout, Formatting, KPIs & Buttons Builder
+' modWorkbookSetup - 1-Click Workbook Layout, Formatting, KPIs & Buttons Builder
 ' Run `InitializeWorkbookLayout` once (Alt+F8) after importing VBA modules
 ' to automatically build Config, EvidenceUpload, UnmatchedFiles, and RunLog.
 ' =============================================================================
@@ -54,11 +54,11 @@ Private Sub BuildConfigSheet(ByVal ws As Worksheet)
     ws.Cells.Clear
 
     ws.Range("A1:D1").Merge
-    ws.Range("A1").Value = "JIRA & ZEPHYR BULK EVIDENCE UPLOADER — CONFIGURATION & WORKFLOW"
+    ws.Range("A1").Value = "JIRA & ZEPHYR BULK EVIDENCE UPLOADER - CONFIGURATION & WORKFLOW"
     StyleBanner ws.Range("A1:D1"), RGB(31, 56, 100), RGB(255, 255, 255), 13
 
     ws.Range("A2:D2").Merge
-    ws.Range("A2").Value = "Credentials are NEVER saved in Excel cells — click '1. Login to Jira' to authenticate safely in RAM."
+    ws.Range("A2").Value = "Credentials are NEVER saved in Excel cells - click '1. Login to Jira' to authenticate safely in RAM."
     ws.Range("A2").Font.Italic = True
     ws.Range("A2").Font.Color = RGB(80, 90, 110)
 
@@ -70,7 +70,7 @@ Private Sub BuildConfigSheet(ByVal ws As Worksheet)
         Array("Evidence Folder Path *", "", "Folder containing all evidence files (click Browse Folder button)"), _
         Array("Include Subfolders?", "Yes", "Yes = scan nested subfolders too; No = top folder only"), _
         Array("Zephyr Cycle Filter (Optional)", "", "Optional substring of Cycle Name if test case is in multiple cycles"), _
-        Array("Max File Size (MB)", 2, "Files larger than this limit are skipped unless normalized first"), _
+        Array("Max File Size (MB)", 2, "Text files (>limit) auto-split cleanly; Word >limit uses Step 5. Set 0 for no client cap"), _
         Array("API Pacing (Seconds)", 1, "Pause between Jira/Zephyr API calls to prevent HTTP 429 rate limits"), _
         Array("Checkpoint Auto-Save (Rows)", 25, "Auto-saves workbook every N rows so 1,000-row runs are resumable"), _
         Array("Default Execution Result", "", "Optional default for Column G: PASS, FAIL, WIP, BLOCKED, NO CHANGE, or blank") _
@@ -114,7 +114,7 @@ Private Sub BuildConfigSheet(ByVal ws As Worksheet)
     AddActionButton ws, "btnStep4", "4. Fetch Execution IDs", "FetchZephyrExecutionIds", 580, btnTop, 175, 30, RGB(15, 118, 110)
 
     btnTop = btnTop + 40
-    AddActionButton ws, "btnStep5", "5. Normalize >2MB Docs", "NormalizeOversizedWordEvidence", 12, btnTop, 165, 30, RGB(180, 83, 9)
+    AddActionButton ws, "btnStep5", "5. Normalize >Limit Files", "NormalizeOversizedWordEvidence", 12, btnTop, 165, 30, RGB(180, 83, 9)
     AddActionButton ws, "btnStep6", "6. Bulk Upload Evidences", "BulkUploadMatchedEvidences", 188, btnTop, 185, 30, RGB(22, 128, 60)
     AddActionButton ws, "btnStop", "Stop Current Run", "RequestStopRun", 384, btnTop, 145, 30, RGB(185, 28, 28)
     AddActionButton ws, "btnLogout", "Logout (Clear RAM)", "LogoutJira", 540, btnTop, 145, 30, RGB(100, 116, 139)
@@ -124,7 +124,7 @@ Private Sub BuildEvidenceUploadSheet(ByVal ws As Worksheet)
     ws.Cells.Clear
 
     ws.Range("A1:J1").Merge
-    ws.Range("A1").Value = "EVIDENCE UPLOAD WORKSPACE — RESUMABLE BULK UPLOADER"
+    ws.Range("A1").Value = "EVIDENCE UPLOAD WORKSPACE - RESUMABLE BULK UPLOADER"
     StyleBanner ws.Range("A1:J1"), RGB(31, 56, 100), RGB(255, 255, 255), 12
 
     ' Live KPI Summary Strip (Row 2)

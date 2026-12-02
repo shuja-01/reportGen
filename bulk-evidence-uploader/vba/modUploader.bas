@@ -2,10 +2,11 @@ Attribute VB_Name = "modUploader"
 Option Explicit
 
 ' =============================================================================
-' modUploader — Resumable Bulk Evidence Uploader to Zephyr Data Center
+' modUploader - Resumable Bulk Evidence Uploader to Zephyr Data Center
 ' Uploads 1 or multiple matched evidence files per Jira Test Case row via
 ' POST /rest/zapi/latest/attachment?entityId={ExecId}&entityType=Execution
-' and optionally updates Execution Status & Comment.
+' Automatically splits oversized text files (.txt/.log/.csv/.json/.xml/etc.)
+' under Config!B10 (Max File Size MB) and optionally updates Execution Result.
 ' =============================================================================
 
 Public Sub BulkUploadMatchedEvidences()
@@ -20,10 +21,16 @@ Public Sub BulkUploadMatchedEvidences()
     Dim i As Long
     Dim filePath As String
     Dim fileName As String
+    Dim ext As String
     Dim maxMb As Double
     Dim sizeMb As Double
     Dim uploadOkCount As Long
     Dim skipCount As Long
+    Dim skipNotes As String
+    Dim splitParts As Collection
+    Dim partItem As Variant
+    Dim partPath As String
+    Dim partName As String
     Dim rowResultText As String
     Dim execResultVal As String
     Dim execCommentVal As String
@@ -44,7 +51,7 @@ Public Sub BulkUploadMatchedEvidences()
     End If
 
     maxMb = GetConfigNumber(CFG_MAX_FILE_MB, 2)
-    WriteRunLog "UPLOAD", "INFO", "Starting Bulk Upload (rows " & DATA_START_ROW & " to " & lastRow & ", max " & maxMb & " MB)"
+    WriteRunLog "UPLOAD", "INFO", "Starting Bulk Upload (rows " & DATA_START_ROW & " to " & lastRow & ", max " & IIf(maxMb > 0, maxMb & " MB", "Unlimited") & ")"
 
     For r = DATA_START_ROW To lastRow
         If gStopRequested Then Exit For
@@ -69,7 +76,7 @@ Public Sub BulkUploadMatchedEvidences()
 
         If execId = "" Then
             ws.Cells(r, COL_STATUS).Value = "FAILED"
-            ws.Cells(r, COL_MESSAGE).Value = "Execution ID missing — run '4. Fetch Execution IDs' first"
+            ws.Cells(r, COL_MESSAGE).Value = "Execution ID missing - run '4. Fetch Execution IDs' first"
             totalFailedRows = totalFailedRows + 1
             GoTo NextRow
         End If
@@ -77,6 +84,7 @@ Public Sub BulkUploadMatchedEvidences()
         ws.Cells(r, COL_STATUS).Value = "UPLOADING"
         uploadOkCount = 0
         skipCount = 0
+        skipNotes = ""
         filePaths = Split(rawPaths, FILE_PATH_DELIMITER)
 
         For i = LBound(filePaths) To UBound(filePaths)
@@ -86,6 +94,7 @@ Public Sub BulkUploadMatchedEvidences()
 
             If Dir$(filePath) = "" Then
                 skipCount = skipCount + 1
+                skipNotes = AppendNote(skipNotes, "Missing: " & filePath)
                 WriteRunLog "UPLOAD", "WARN", "Row " & r & " file missing on disk: " & filePath
                 GoTo NextFile
             End If
@@ -93,17 +102,55 @@ Public Sub BulkUploadMatchedEvidences()
             fileName = Mid$(filePath, InStrRev(filePath, "\") + 1)
             If FileLen(filePath) = 0 Then
                 skipCount = skipCount + 1
+                skipNotes = AppendNote(skipNotes, "Empty 0B: " & fileName)
                 WriteRunLog "UPLOAD", "WARN", "Row " & r & " skipped (0-byte empty file): " & fileName
                 GoTo NextFile
             End If
+
+            ext = GetFileExtension(filePath)
             sizeMb = FileLen(filePath) / 1048576#
-            If sizeMb > maxMb Then
-                skipCount = skipCount + 1
-                WriteRunLog "UPLOAD", "WARN", "Row " & r & " skipped (> " & maxMb & " MB): " & fileName & " (" & Format$(sizeMb, "0.00") & " MB)"
-                GoTo NextFile
+
+            ' If file exceeds Max File Size (MB), auto-split text files cleanly into parts
+            If maxMb > 0 And sizeMb > maxMb Then
+                If IsSplittableTextExt(ext) Then
+                    Application.StatusBar = "Row " & r & "/" & lastRow & " - Auto-splitting " & fileName & " (" & Format$(sizeMb, "0.00") & " MB)..."
+                    ws.Cells(r, COL_MESSAGE).Value = "Auto-splitting >" & maxMb & "MB text: " & fileName
+                    DoEvents
+
+                    Set splitParts = SplitTextFileBySize(filePath, maxMb)
+                    If splitParts.Count > 0 Then
+                        WriteRunLog "UPLOAD", "INFO", "Row " & r & " auto-split " & fileName & " (" & Format$(sizeMb, "0.00") & " MB) into " & splitParts.Count & " part(s)"
+                        For Each partItem In splitParts
+                            If gStopRequested Then Exit For
+                            partPath = CStr(partItem)
+                            partName = Mid$(partPath, InStrRev(partPath, "\") + 1)
+                            Application.StatusBar = "Row " & r & "/" & lastRow & " - Uploading " & partName & "..."
+                            ws.Cells(r, COL_MESSAGE).Value = "Uploading: " & partName
+                            DoEvents
+
+                            rowResultText = UploadSingleAttachment(execId, partPath)
+                            If Left$(rowResultText, 8) = "HTTP 200" Or Left$(rowResultText, 8) = "HTTP 201" Then
+                                uploadOkCount = uploadOkCount + 1
+                            Else
+                                skipCount = skipCount + 1
+                                skipNotes = AppendNote(skipNotes, partName & " failed (" & Left$(rowResultText, 40) & ")")
+                                WriteRunLog "UPLOAD", "ERROR", "Row " & r & " failed (" & partName & "): " & Left$(rowResultText, 250)
+                            End If
+                        Next partItem
+                    Else
+                        skipCount = skipCount + 1
+                        skipNotes = AppendNote(skipNotes, "Split failed: " & fileName)
+                    End If
+                    GoTo NextFile
+                Else
+                    skipCount = skipCount + 1
+                    skipNotes = AppendNote(skipNotes, ">" & maxMb & "MB: " & fileName & " (" & Format$(sizeMb, "0.00") & " MB)")
+                    WriteRunLog "UPLOAD", "WARN", "Row " & r & " skipped (> " & maxMb & " MB): " & fileName & " (" & Format$(sizeMb, "0.00") & " MB). Run Step 5 Normalize or raise Config!B10."
+                    GoTo NextFile
+                End If
             End If
 
-            Application.StatusBar = "Row " & r & "/" & lastRow & " — Uploading " & fileName & "..."
+            Application.StatusBar = "Row " & r & "/" & lastRow & " - Uploading " & fileName & "..."
             ws.Cells(r, COL_MESSAGE).Value = "Uploading: " & fileName
             DoEvents
 
@@ -112,6 +159,7 @@ Public Sub BulkUploadMatchedEvidences()
                 uploadOkCount = uploadOkCount + 1
             Else
                 skipCount = skipCount + 1
+                skipNotes = AppendNote(skipNotes, fileName & " (" & Left$(rowResultText, 40) & ")")
                 WriteRunLog "UPLOAD", "ERROR", "Row " & r & " failed (" & fileName & "): " & Left$(rowResultText, 250)
             End If
 NextFile:
@@ -132,11 +180,12 @@ NextFile:
 
         If uploadOkCount = 0 Then
             ws.Cells(r, COL_STATUS).Value = "FAILED"
-            ws.Cells(r, COL_MESSAGE).Value = "0 uploaded, " & skipCount & " skipped/failed (check file size >" & maxMb & "MB or RunLog)"
+            ws.Cells(r, COL_MESSAGE).Value = "0 uploaded, " & skipCount & " skipped/failed" & IIf(skipNotes <> "", " [" & skipNotes & "]", "")
             totalFailedRows = totalFailedRows + 1
         ElseIf skipCount > 0 Or InStr(1, statusMsg, "failed", vbTextCompare) > 0 Or InStr(1, statusMsg, "invalid", vbTextCompare) > 0 Then
             ws.Cells(r, COL_STATUS).Value = "PARTIAL SUCCESS"
-            ws.Cells(r, COL_MESSAGE).Value = "Uploaded " & uploadOkCount & ", Skipped " & skipCount & IIf(statusMsg <> "", " | " & statusMsg, "")
+            ws.Cells(r, COL_MESSAGE).Value = "Uploaded " & uploadOkCount & ", Skipped " & skipCount & _
+                IIf(skipNotes <> "", " [" & skipNotes & "]", "") & IIf(statusMsg <> "", " | " & statusMsg, "")
             totalFailedRows = totalFailedRows + 1
         Else
             ws.Cells(r, COL_STATUS).Value = "SUCCESS"
@@ -165,6 +214,14 @@ FatalErr:
     WriteRunLog "UPLOAD", "ERROR", "BulkUploadMatchedEvidences fatal error: " & Err.Description
     MsgBox "Bulk upload error: " & Err.Description, vbCritical, "Upload Error"
 End Sub
+
+Private Function AppendNote(ByVal existing As String, ByVal addition As String) As String
+    If existing = "" Then
+        AppendNote = addition
+    Else
+        AppendNote = existing & "; " & addition
+    End If
+End Function
 
 ' -----------------------------------------------------------------------------
 ' Upload one binary file via multipart/form-data to Zephyr Execution Attachment API

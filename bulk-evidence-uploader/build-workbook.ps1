@@ -1,4 +1,4 @@
-﻿# =============================================================================
+# =============================================================================
 # Build-Workbook.ps1 — 1-Click Generator for BulkEvidenceUploader.xlsm
 # Run on your Windows office laptop (requires Microsoft Excel installed).
 # Note: Requires Excel Trust Center -> Macro Settings ->

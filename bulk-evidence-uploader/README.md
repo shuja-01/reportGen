@@ -14,11 +14,11 @@ Built specifically for uploading test evidences across **1,000+ Jira/Zephyr test
 3. **100% Resumable with Checkpoint Auto-Save**:
    - Skips rows that already have a cached `Execution ID` or are already marked `SUCCESS`.
    - Auto-saves the workbook every `25` rows (configurable) and includes a **Stop Current Run** button.
-4. **Supports Both Basic Auth & Bearer PAT (RAM-Only Security)**:
-   - Credentials are entered via a password-masked form (`frmJiraLogin`), kept strictly in RAM, never written to Excel cells, and cleared on **Logout** or when Excel closes.
-5. **Optional Cycle Filter, >2 MB Word-to-PDF Normalizer & Execution Result Updater**:
+4. **Supports Both Basic Auth & Bearer PAT (Masked Windows Security Prompt, RAM-Only)**:
+   - Credentials are entered via Windows' native masked credential dialog (`CredUIPromptForWindowsCredentialsW`), kept strictly in RAM, never written to Excel cells, and cleared on **Logout** or when Excel closes.
+5. **Optional Cycle Filter, Auto-Split Oversized Text & Word-to-PDF Normalizer, Execution Result Updater**:
    - Filter Zephyr executions by Cycle Name if a test case belongs to multiple cycles.
-   - Convert oversized `.doc`/`.docx` files (> 2 MB) to PDF (or split into multi-part PDFs) automatically.
+   - Automatically splits oversized text files (`.txt`, `.log`, `.csv`, `.json`, `.xml`, `.sql`, `.html`) cleanly along line boundaries under `Max File Size (MB)` into `_normalized_parts\`, and converts oversized `.doc`/`.docx` files to PDF (or multi-part PDFs). Set `Max File Size (MB)` to `0` if your Jira server permits larger files without splitting.
    - Optionally set `PASS` / `FAIL` / `WIP` / `BLOCKED` / `NO CHANGE` + Execution Comment on upload.
 
 ---
@@ -58,5 +58,5 @@ On the **`Config`** sheet:
 3. Click **`2. Fetch Test Cases (JQL)`** → populates `EvidenceUpload` with all matching Test Case Keys, numeric Issue IDs, and Summaries.
 4. Click **`3. Match Evidence Files`** → scans your folder and fills `# Files` and `Evidence File Path(s)` right in front of every matching Jira ticket (check `UnmatchedFiles` for any filename typos).
 5. Click **`4. Fetch Execution IDs`** → retrieves Zephyr Execution IDs for all matched rows (skips rows without files and caches results with checkpoint auto-save).
-6. *(Optional)* Click **`5. Normalize >2MB Docs`** → converts large Word docs to PDF/split PDFs and updates file paths automatically.
+6. *(Optional)* Click **`5. Normalize >Limit Files`** → pre-converts oversized Word docs to PDF/split PDFs and pre-splits oversized text files into `_normalized_parts\`. *(Note: Step 6 also auto-splits oversized `.txt`/`.log`/`.csv`/`.json`/`.xml` files on the fly!)*
 7. Click **`6. Bulk Upload Evidences`** → uploads all matched files per ticket to Zephyr (`POST /rest/zapi/latest/attachment?entityId=...&entityType=Execution`) and optionally updates execution status & comments. Re-click anytime to safely resume if paused or rate-limited!

@@ -2,7 +2,7 @@ Attribute VB_Name = "modZephyr"
 Option Explicit
 
 ' =============================================================================
-' modZephyr — Resumable Zephyr Execution ID Lookup (with optional Cycle filter)
+' modZephyr - Resumable Zephyr Execution ID Lookup (with optional Cycle filter)
 ' & Execution Status / Comment Updater
 ' =============================================================================
 
@@ -53,7 +53,7 @@ Public Sub FetchZephyrExecutionIds()
             cachedCount = cachedCount + 1
             If Trim$(CStr(ws.Cells(r, COL_FILE_PATHS).Value)) <> "" Then
                 ws.Cells(r, COL_STATUS).Value = "READY"
-                ws.Cells(r, COL_MESSAGE).Value = "Execution ID cached — ready to upload"
+                ws.Cells(r, COL_MESSAGE).Value = "Execution ID cached - ready to upload"
             End If
             GoTo NextRow
         End If
@@ -84,7 +84,7 @@ Public Sub FetchZephyrExecutionIds()
         execId = LookupZephyrExecutionId(issueId, cycleFilter)
         If execId = "RATE_LIMIT" Then
             ws.Cells(r, COL_STATUS).Value = "PENDING"
-            ws.Cells(r, COL_MESSAGE).Value = "Rate limited by Zephyr — re-run to resume"
+            ws.Cells(r, COL_MESSAGE).Value = "Rate limited by Zephyr - re-run to resume"
             failedCount = failedCount + 1
             GoTo NextRow
         ElseIf execId = "" Then
@@ -96,7 +96,7 @@ Public Sub FetchZephyrExecutionIds()
 
         ws.Cells(r, COL_EXEC_ID).Value = execId
         ws.Cells(r, COL_STATUS).Value = "READY"
-        ws.Cells(r, COL_MESSAGE).Value = "Execution ID retrieved — ready to upload"
+        ws.Cells(r, COL_MESSAGE).Value = "Execution ID retrieved - ready to upload"
         retrievedCount = retrievedCount + 1
         processed = processed + 1
         CheckpointSave processed
