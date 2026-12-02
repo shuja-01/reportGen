@@ -21,6 +21,7 @@ Public Sub InitializeWorkbookLayout()
     Set wsUn = EnsureSheet(SHEET_UNMATCHED)
     Set wsLog = EnsureSheet(SHEET_LOG)
 
+    BuildHowToUseSheetInternal False
     BuildConfigSheet wsCfg
     BuildEvidenceUploadSheet wsUp
     BuildUnmatchedSheet wsUn
@@ -29,7 +30,7 @@ Public Sub InitializeWorkbookLayout()
     wsCfg.Activate
     Application.ScreenUpdating = True
     MsgBox "Workbook setup complete!" & vbCrLf & vbCrLf & _
-           "Fill in your Jira URL, JQL, and Evidence Folder on the 'Config' sheet, then click the numbered workflow buttons.", _
+           "See the 'HowToUse' tab for a full overview of all 5 sheets, or fill in your Jira URL, JQL, and Evidence Folder on 'Config' and click buttons 1-6.", _
            vbInformation, "Bulk Evidence Uploader Ready"
     Exit Sub
 
@@ -118,6 +119,7 @@ Private Sub BuildConfigSheet(ByVal ws As Worksheet)
     AddActionButton ws, "btnStep6", "6. Bulk Upload Evidences", "BulkUploadMatchedEvidences", 188, btnTop, 185, 30, RGB(22, 128, 60)
     AddActionButton ws, "btnStop", "Stop Current Run", "RequestStopRun", 384, btnTop, 145, 30, RGB(185, 28, 28)
     AddActionButton ws, "btnLogout", "Logout (Clear RAM)", "LogoutJira", 540, btnTop, 145, 30, RGB(100, 116, 139)
+    AddActionButton ws, "btnGuide", "How to Use Guide", "OpenHowToUseSheet", 696, btnTop, 130, 30, RGB(79, 70, 229)
 End Sub
 
 Private Sub BuildEvidenceUploadSheet(ByVal ws As Worksheet)

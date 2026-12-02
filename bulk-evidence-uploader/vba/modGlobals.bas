@@ -6,6 +6,7 @@ Option Explicit
 ' =============================================================================
 
 ' Worksheet Names
+Public Const SHEET_GUIDE As String = "HowToUse"
 Public Const SHEET_CONFIG As String = "Config"
 Public Const SHEET_UPLOAD As String = "EvidenceUpload"
 Public Const SHEET_UNMATCHED As String = "UnmatchedFiles"
