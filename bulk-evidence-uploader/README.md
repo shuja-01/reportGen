@@ -43,7 +43,6 @@ Built specifically for uploading test evidences across **1,000+ Jira/Zephyr test
    - `modNormalize.bas`
    - `modUploader.bas`
    - `modWorkbookSetup.bas`
-   - `frmJiraLogin.frm`
 4. Close the VBA Editor (`Alt + Q`), press **`Alt + F8`**, select **`InitializeWorkbookLayout`**, and click **Run**.
    - This automatically creates and formats the `Config`, `EvidenceUpload`, `UnmatchedFiles`, and `RunLog` sheets, KPI formulas, dropdowns, conditional formatting, and all clickable workflow buttons!
 5. Press `Ctrl + S` to save.

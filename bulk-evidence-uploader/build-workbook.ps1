@@ -44,8 +44,7 @@ try {
         "modZephyr.bas",
         "modNormalize.bas",
         "modUploader.bas",
-        "modWorkbookSetup.bas",
-        "frmJiraLogin.frm"
+        "modWorkbookSetup.bas"
     )
 
     foreach ($mod in $modules) {

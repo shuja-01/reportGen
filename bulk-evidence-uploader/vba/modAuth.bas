@@ -3,6 +3,7 @@ Option Explicit
 
 ' =============================================================================
 ' modAuth — Base64 Encoding, Basic / Bearer PAT Auth & Jira Login Verification
+' Pure .bas implementation (zero .frm/.frx dependency — compiles on every Excel)
 ' =============================================================================
 
 Public Function EncodeBase64(ByVal plainText As String) As String
@@ -64,7 +65,7 @@ Public Function ValidateJiraLogin(Optional ByVal showMessageOnFail As Boolean = 
 
     If Trim$(gSecret) = "" Then
         If showMessageOnFail Then
-            MsgBox "Credentials are empty. Please login first.", vbExclamation, "Bulk Evidence Uploader"
+            MsgBox "Credentials are empty. Please click '1. Login to Jira' first.", vbExclamation, "Bulk Evidence Uploader"
         End If
         Exit Function
     End If
@@ -93,7 +94,7 @@ Public Function ValidateJiraLogin(Optional ByVal showMessageOnFail As Boolean = 
     WriteRunLog "AUTH", "ERROR", "Jira login failed (HTTP " & respStatus & "): " & Left$(respText, 300)
     If showMessageOnFail Then
         MsgBox "Jira login failed (HTTP " & respStatus & ")." & vbCrLf & vbCrLf & _
-               "Check Jira Base URL, Auth Type (Basic vs Bearer PAT), and credentials.", vbCritical, "Login Failed"
+               "Check Jira Base URL, Auth Type (Basic vs Bearer), and credentials.", vbCritical, "Login Failed"
     End If
     Exit Function
 
@@ -106,47 +107,62 @@ ErrHandler:
 End Function
 
 ' -----------------------------------------------------------------------------
-' Prompt user with masked Login Form (or fallback InputBox if form not imported)
+' Ensure an active Jira session exists; prompts if not yet logged in
 ' -----------------------------------------------------------------------------
 Public Function EnsureJiraLogin() As Boolean
     If gLoggedIn And Trim$(gSecret) <> "" Then
         EnsureJiraLogin = True
         Exit Function
     End If
-
     EnsureJiraLogin = PromptAndLoginJira()
 End Function
 
+' -----------------------------------------------------------------------------
+' Prompt user for Jira credentials (RAM only — never written to any cell)
+' -----------------------------------------------------------------------------
 Public Function PromptAndLoginJira() As Boolean
-    On Error GoTo FallbackPrompt
-    PromptAndLoginJira = False
-    gLoginSubmitted = False
-
-    frmJiraLogin.Show vbModal
-    If Not gLoginSubmitted Then Exit Function
-
-    If ValidateJiraLogin(True) Then
-        PromptAndLoginJira = True
-        MsgBox "Connected to Jira as: " & gDisplayName, vbInformation, "Jira Login Successful"
-    End If
-    Exit Function
-
-FallbackPrompt:
-    ' Fallback if user imported only .bas modules without frmJiraLogin.frm
+    Dim jiraUrl As String
     Dim authMode As String
-    authMode = GetConfigValue(CFG_AUTH_TYPE, "Basic")
+    Dim userVal As String
+    Dim secretVal As String
+
+    PromptAndLoginJira = False
+
+    jiraUrl = GetJiraBaseUrl()
+    If jiraUrl = "" Or InStr(1, jiraUrl, "your-company.com", vbTextCompare) > 0 Then
+        jiraUrl = Trim$(InputBox("Enter your Jira Base URL (no trailing slash):", "Step 1: Jira Base URL", jiraUrl))
+        If jiraUrl = "" Then Exit Function
+        ThisWorkbook.Worksheets(SHEET_CONFIG).Range(CFG_JIRA_URL).Value = jiraUrl
+    End If
+
+    authMode = Trim$(GetConfigValue(CFG_AUTH_TYPE, "Basic"))
+    If LCase$(authMode) <> "bearer" Then authMode = "Basic"
     gAuthType = authMode
 
     If LCase$(authMode) <> "bearer" Then
-        gUsername = Trim$(InputBox("Enter Jira Username / Login ID:", "Jira Login", gUsername))
-        If gUsername = "" Then Exit Function
+        userVal = Trim$(InputBox("Jira URL: " & jiraUrl & vbCrLf & _
+                                 "Auth Mode: Basic" & vbCrLf & vbCrLf & _
+                                 "Enter your Jira Username / Login ID:", _
+                                 "Jira Login (1 of 2)", gUsername))
+        If userVal = "" Then Exit Function
+        gUsername = userVal
     End If
-    gSecret = InputBox("Enter Jira Password or PAT (stored in RAM only):", "Jira Login")
-    If gSecret = "" Then Exit Function
+
+    secretVal = InputBox("Jira URL: " & jiraUrl & vbCrLf & _
+                         "Auth Mode: " & authMode & IIf(LCase$(authMode) <> "bearer", " (" & gUsername & ")", "") & vbCrLf & vbCrLf & _
+                         "Enter your " & IIf(LCase$(authMode) = "bearer", "Personal Access Token (PAT):", "Jira Password:") & vbCrLf & _
+                         "(Stored in RAM only — never saved to Excel)", _
+                         "Jira Login (Credentials)")
+    If Trim$(secretVal) = "" Then Exit Function
+
+    gSecret = secretVal
+    gLoginSubmitted = True
 
     If ValidateJiraLogin(True) Then
         PromptAndLoginJira = True
-        MsgBox "Connected to Jira as: " & gDisplayName, vbInformation, "Jira Login Successful"
+        MsgBox "Connected to Jira successfully!" & vbCrLf & vbCrLf & _
+               "User: " & gDisplayName & vbCrLf & _
+               "Auth: " & gAuthType, vbInformation, "Jira Login Successful"
     End If
 End Function
 
