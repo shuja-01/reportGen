@@ -186,16 +186,48 @@ Public Sub BulkUploadEvidence()
             ws.Cells(CurrentRow, 5).Value = "Uploading: " & FileName
             DoEvents
 
-            ' Skip original .docx if normalized PDF or PDF split parts already exist
-            If LCase$(Right$(FileName, 5)) = ".docx" Then
+            ' Skip original Word doc if normalized PDF or PDF split parts already exist
+            If LCase$(Right$(FileName, 5)) = ".docx" Or LCase$(Right$(FileName, 4)) = ".doc" Then
                 NormalizedPdfPath = FolderPath & GetFileNameWithoutExtension(FileName) & ".pdf"
                 If Dir$(NormalizedPdfPath) <> "" Or Dir$(FolderPath & GetFileNameWithoutExtension(FileName) & "_part_*.pdf") <> "" Then
                     GoTo NextFile
                 End If
             End If
 
+            ' Skip original oversized text file if normalized _part_* files already exist
+            Dim fExt As String
+            Dim fBase As String
+            fExt = GetFileExtension(FileName)
+            fBase = GetFileNameWithoutExtension(FileName)
+            If IsSplittableTextExt(fExt) And InStr(1, LCase$(fBase), "_part_", vbTextCompare) = 0 Then
+                If Dir$(FolderPath & fBase & "_part_*." & fExt) <> "" Then
+                    GoTo NextFile
+                End If
+            End If
+
             FileSizeMB = FileLen(FullFilePath) / 1048576#
             If FileSizeMB > MaxMB Then
+                ' Auto-split oversized text file on the fly if Normalize wasn't run yet
+                If IsSplittableTextExt(fExt) Then
+                    Dim autoParts As Long
+                    Dim pIdx As Long
+                    Dim pFile As String
+                    autoParts = SplitTextFileIntoFolder(FullFilePath, FolderPath, fBase, fExt, MaxMB)
+                    If autoParts > 0 Then
+                        For pIdx = 1 To autoParts
+                            pFile = FolderPath & fBase & "_part_" & pIdx & "." & fExt
+                            If Dir$(pFile) <> "" Then
+                                ResultText = UploadEvidenceFile(ExecutionId, pFile)
+                                If InStr(1, ResultText, "HTTP 200", vbTextCompare) > 0 Or InStr(1, ResultText, "HTTP 201", vbTextCompare) > 0 Then
+                                    UploadCount = UploadCount + 1
+                                Else
+                                    SkipCount = SkipCount + 1
+                                End If
+                            End If
+                        Next pIdx
+                        GoTo NextFile
+                    End If
+                End If
                 SkipCount = SkipCount + 1
                 GoTo NextFile
             End If
