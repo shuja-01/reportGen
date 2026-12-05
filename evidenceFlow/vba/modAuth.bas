@@ -43,6 +43,7 @@ Private Const ERROR_CANCELLED As Long = 1223
     ) As Long
 
     Private Declare PtrSafe Sub CoTaskMemFree Lib "ole32.dll" (ByVal pv As LongPtr)
+    Private Declare PtrSafe Function GetForegroundWindow Lib "user32.dll" () As LongPtr
 #Else
     Private Type CREDUI_INFO
         cbSize As Long
@@ -77,6 +78,7 @@ Private Const ERROR_CANCELLED As Long = 1223
     ) As Long
 
     Private Declare Sub CoTaskMemFree Lib "ole32.dll" (ByVal pv As Long)
+    Private Declare Function GetForegroundWindow Lib "user32.dll" () As Long
 #End If
 
 ' -----------------------------------------------------------------------------
@@ -229,14 +231,29 @@ Public Function ShowWindowsMaskedPrompt( _
     outPassword = ""
 
     uiInfo.cbSize = LenB(uiInfo)
-    uiInfo.hwndParent = Application.hWnd
+    uiInfo.hwndParent = GetForegroundWindow()
     uiInfo.pszCaptionText = StrPtr(captionText)
     uiInfo.pszMessageText = StrPtr(messageText)
     uiInfo.hbmBanner = 0
 
     apiRes = CredUIPromptForWindowsCredentialsW( _
         uiInfo, 0, authPackage, 0, 0, outBufPtr, outBufSize, saveFlag, CREDUIWIN_GENERIC)
-    If apiRes = ERROR_CANCELLED Or apiRes <> ERROR_SUCCESS Or outBufPtr = 0 Or outBufSize = 0 Then
+    If apiRes = ERROR_CANCELLED Then
+        GoTo CleanExit
+    End If
+    If apiRes <> ERROR_SUCCESS Or outBufPtr = 0 Or outBufSize = 0 Then
+        ' Retry once with hwndParent = 0 in case window handle was rejected
+        uiInfo.hwndParent = 0
+        outBufPtr = 0
+        outBufSize = 0
+        apiRes = CredUIPromptForWindowsCredentialsW( _
+            uiInfo, 0, authPackage, 0, 0, outBufPtr, outBufSize, saveFlag, CREDUIWIN_GENERIC)
+    End If
+    If apiRes = ERROR_CANCELLED Then
+        GoTo CleanExit
+    End If
+    If apiRes <> ERROR_SUCCESS Or outBufPtr = 0 Or outBufSize = 0 Then
+        MsgBox "Windows Security credential dialog returned error code " & apiRes & ".", vbExclamation, "EvidenceFlow Login"
         GoTo CleanExit
     End If
 

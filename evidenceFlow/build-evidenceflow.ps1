@@ -41,6 +41,7 @@ try {
     $modules = @(
         "modGlobals.bas",
         "modAuth.bas",
+        "modClipboard.bas",
         "modCreatorMark.bas",
         "modEvidenceCreator.bas",
         "modEvidenceResult.bas",

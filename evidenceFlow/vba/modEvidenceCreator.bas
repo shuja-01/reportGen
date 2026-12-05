@@ -10,8 +10,14 @@ Option Explicit
 
 Public Sub LaunchEvidenceCreator()
     If Not TryShowUserForm("frmEvidenceCreator", True) Then
-        On Error Resume Next
-        ThisWorkbook.Worksheets(SHEET_CREATOR).Activate
+        If ActiveSheet.Name = SHEET_CREATOR Then
+            MsgBox "Floating UserForms are only included when built via Create-EvidenceFlow.bat." & vbCrLf & vbCrLf & _
+                   "Use the buttons right here on the 'EvidenceCreator' sheet (Browse, Start Session, Add Screenshot, Stop Session).", _
+                   vbInformation, "Evidence Creator"
+        Else
+            On Error Resume Next
+            ThisWorkbook.Worksheets(SHEET_CREATOR).Activate
+        End If
     End If
 End Sub
 
@@ -140,31 +146,48 @@ Public Function AddScreenshotToSession(Optional ByVal ScreenshotNote As String =
         Exit Function
     End If
 
-    ' Export clipboard image cleanly to a temp PNG first so we verify clipboard actually has an image
-    tempPng = Environ$("TEMP") & "\EF_Shot_" & Format$(Now, "yyyyMMdd_HHmmss") & "_" & CLng(Timer * 100) & ".png"
-    If Not SaveManualClipboardImage(tempPng) Then
-        MsgBox "The clipboard does not contain a screenshot." & vbCrLf & vbCrLf & _
-               "Take a screenshot (Win + Shift + S or PrtScn), do not copy anything else, then click 'Add Screenshot'.", _
-               vbExclamation, "Evidence Creator"
-        Exit Function
-    End If
+    Dim beforeShapes As Long
+    Dim addedViaWordPaste As Boolean
 
+    ' Export clipboard image cleanly to temp PNG; if that fails, try direct Word paste
+    tempPng = Environ$("TEMP") & "\EF_Shot_" & Format$(Now, "yyyyMMdd_HHmmss") & "_" & CLng(Timer * 100) & ".png"
     nextShotNum = gEvidenceScreenshotCount + 1
     ScreenshotNote = Trim$(ScreenshotNote)
 
-    Set endRange = gEvidenceWordDoc.Content
-    endRange.Collapse 0 ' wdCollapseEnd
-    endRange.InsertAfter "Screenshot #" & nextShotNum & " (" & Format$(Now, "dd-mmm-yyyy hh:mm:ss") & ")" & vbCrLf
-    If ScreenshotNote <> "" Then
+    If SaveManualClipboardImage(tempPng) Then
+        Set endRange = gEvidenceWordDoc.Content
         endRange.Collapse 0
-        endRange.InsertAfter "Note: " & ScreenshotNote & vbCrLf
-    End If
-
-    endRange.Collapse 0
-    Set newPic = gEvidenceWordDoc.InlineShapes.AddPicture(FileName:=tempPng, LinkToFile:=False, SaveWithDocument:=True, Range:=endRange)
-    If Not newPic Is Nothing Then
-        newPic.LockAspectRatio = True
-        If newPic.Width > 460 Then newPic.Width = 460
+        endRange.InsertAfter "Screenshot #" & nextShotNum & " (" & Format$(Now, "dd-mmm-yyyy hh:mm:ss") & ")" & vbCrLf
+        If ScreenshotNote <> "" Then
+            endRange.Collapse 0
+            endRange.InsertAfter "Note: " & ScreenshotNote & vbCrLf
+        End If
+        endRange.Collapse 0
+        Set newPic = gEvidenceWordDoc.InlineShapes.AddPicture(FileName:=tempPng, LinkToFile:=False, SaveWithDocument:=True, Range:=endRange)
+        If Not newPic Is Nothing Then
+            newPic.LockAspectRatio = True
+            If newPic.Width > 460 Then newPic.Width = 460
+        End If
+    Else
+        beforeShapes = gEvidenceWordDoc.InlineShapes.Count
+        Set endRange = gEvidenceWordDoc.Content
+        endRange.Collapse 0
+        On Error Resume Next
+        endRange.Paste
+        On Error GoTo ErrorHandler
+        If gEvidenceWordDoc.InlineShapes.Count > beforeShapes Then
+            addedViaWordPaste = True
+            Set newPic = gEvidenceWordDoc.InlineShapes(gEvidenceWordDoc.InlineShapes.Count)
+            newPic.LockAspectRatio = True
+            If newPic.Width > 460 Then newPic.Width = 460
+            endRange.InsertBefore "Screenshot #" & nextShotNum & " (" & Format$(Now, "dd-mmm-yyyy hh:mm:ss") & ")" & vbCrLf & _
+                                  IIf(ScreenshotNote <> "", "Note: " & ScreenshotNote & vbCrLf, "")
+        Else
+            MsgBox "The clipboard does not contain a screenshot." & vbCrLf & vbCrLf & _
+                   "Take a screenshot (Win + Shift + S or PrtScn), do not copy anything else, then click 'Add Screenshot'.", _
+                   vbExclamation, "Evidence Creator"
+            Exit Function
+        End If
     End If
 
     Set endRange = gEvidenceWordDoc.Content

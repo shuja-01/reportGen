@@ -5,6 +5,18 @@ Option Explicit
 ' modGuideSheet - Builds the "HowToUse" User Guide & Sheet Reference Tab
 ' =============================================================================
 
+Public Sub EF_OpenHowToUseGuide()
+    OpenHowToUseGuide
+End Sub
+
+Public Sub EF_GoToConfigSheet()
+    GoToConfigSheet
+End Sub
+
+Public Sub EF_GoToStartSheet()
+    GoToStartSheet
+End Sub
+
 Public Sub OpenHowToUseGuide()
     On Error Resume Next
     ThisWorkbook.Worksheets(SHEET_GUIDE).Activate
@@ -114,7 +126,7 @@ Public Sub BuildHowToUseGuideInternal(ByVal showDoneMsg As Boolean)
         .TextFrame2.TextRange.Font.Size = 9.5
         .TextFrame2.VerticalAnchor = msoAnchorMiddle
         .TextFrame2.TextRange.ParagraphFormat.Alignment = msoAlignCenter
-        .OnAction = "GoToStartSheet"
+        .OnAction = "EF_GoToStartSheet"
     End With
 
     Application.ScreenUpdating = prevUpdating

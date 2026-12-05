@@ -47,6 +47,7 @@ Private Const ERROR_CANCELLED As Long = 1223
     Private Declare PtrSafe Sub CoTaskMemFree Lib "ole32.dll" ( _
         ByVal pv As LongPtr _
     )
+    Private Declare PtrSafe Function GetForegroundWindow Lib "user32.dll" () As LongPtr
 #Else
     Private Type CREDUI_INFO
         cbSize As Long
@@ -83,6 +84,7 @@ Private Const ERROR_CANCELLED As Long = 1223
     Private Declare Sub CoTaskMemFree Lib "ole32.dll" ( _
         ByVal pv As Long _
     )
+    Private Declare Function GetForegroundWindow Lib "user32.dll" () As Long
 #End If
 
 Public Function EncodeBase64(ByVal plainText As String) As String
@@ -231,7 +233,7 @@ Private Function ShowMaskedCredentialDialog( _
     outPassword = ""
 
     uiInfo.cbSize = LenB(uiInfo)
-    uiInfo.hwndParent = Application.hWnd
+    uiInfo.hwndParent = GetForegroundWindow()
     uiInfo.pszCaptionText = StrPtr(captionText)
     uiInfo.pszMessageText = StrPtr(messageText)
     uiInfo.hbmBanner = 0
@@ -249,7 +251,20 @@ Private Function ShowMaskedCredentialDialog( _
     End If
 
     If apiRes <> ERROR_SUCCESS Or outBufPtr = 0 Or outBufSize = 0 Then
+        uiInfo.hwndParent = 0
+        outBufPtr = 0
+        outBufSize = 0
+        apiRes = CredUIPromptForWindowsCredentialsW( _
+            uiInfo, 0, authPackage, 0, 0, outBufPtr, outBufSize, saveFlag, CREDUIWIN_GENERIC)
+    End If
+
+    If apiRes = ERROR_CANCELLED Then
+        GoTo CleanExit
+    End If
+
+    If apiRes <> ERROR_SUCCESS Or outBufPtr = 0 Or outBufSize = 0 Then
         WriteRunLog "AUTH", "WARN", "Windows Credential dialog returned code " & apiRes
+        MsgBox "Windows Security credential dialog returned error code " & apiRes & ".", vbExclamation, "Jira Login"
         GoTo CleanExit
     End If
 

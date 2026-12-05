@@ -15,7 +15,13 @@ Public Function PickFolderDialog(ByVal dialogTitle As String, Optional ByVal ini
     With fd
         .Title = dialogTitle
         .AllowMultiSelect = False
-        If Trim$(initialPath) <> "" Then .InitialFileName = Trim$(initialPath)
+        If Trim$(initialPath) <> "" Then
+            If Right$(Trim$(initialPath), 1) <> "\" Then
+                .InitialFileName = Trim$(initialPath) & "\"
+            Else
+                .InitialFileName = Trim$(initialPath)
+            End If
+        End If
         If .Show = -1 Then PickFolderDialog = .SelectedItems(1)
     End With
     Exit Function
@@ -139,6 +145,10 @@ Public Sub Sheet_StartManualExecution()
     Dim ws As Worksheet
     Set ws = ThisWorkbook.Worksheets(SHEET_MANUAL)
     gManualJiraUrl = GetConfiguredJiraUrl()
+    If Trim$(gManualUsername) = "" Or Trim$(gManualPassword) = "" Then
+        Sheet_ManualLogin
+        If Trim$(gManualUsername) = "" Or Trim$(gManualPassword) = "" Then Exit Sub
+    End If
     gManualIssueKey = UCase$(Trim$(CStr(ws.Range("B5").Value)))
     gManualExecutionId = Trim$(CStr(ws.Range("B6").Value))
 

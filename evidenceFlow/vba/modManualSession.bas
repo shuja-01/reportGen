@@ -85,55 +85,7 @@ ErrorHandler:
     Resume CleanExit
 End Function
 
-' -----------------------------------------------------------------------------
-' Save current clipboard image as PNG using a temporary Excel ChartObject
-' -----------------------------------------------------------------------------
-Public Function SaveManualClipboardImage(ByVal OutputFilePath As String) As Boolean
-    On Error GoTo ErrorHandler
-
-    Dim wsTemp As Worksheet
-    Dim chartContainer As Object
-    Dim pastedShape As Object
-
-    SaveManualClipboardImage = False
-    Set wsTemp = ThisWorkbook.Worksheets(SHEET_UPLOAD)
-
-    Set chartContainer = wsTemp.ChartObjects.Add( _
-        Left:=wsTemp.Range("Z1").Left, _
-        Top:=wsTemp.Range("Z1").Top, _
-        Width:=10, Height:=10)
-
-    chartContainer.Chart.Paste
-    If chartContainer.Chart.Shapes.Count = 0 Then
-        GoTo CleanExit
-    End If
-
-    Set pastedShape = chartContainer.Chart.Shapes(1)
-    chartContainer.Width = pastedShape.Width
-    chartContainer.Height = pastedShape.Height
-    pastedShape.Left = 0
-    pastedShape.Top = 0
-
-    If Not chartContainer.Chart.Export(FileName:=OutputFilePath, FilterName:="PNG") Then
-        GoTo CleanExit
-    End If
-
-    If Dir$(OutputFilePath) <> "" Then
-        SaveManualClipboardImage = True
-    End If
-
-CleanExit:
-    On Error Resume Next
-    If Not chartContainer Is Nothing Then chartContainer.Delete
-    Set pastedShape = Nothing
-    Set chartContainer = Nothing
-    Set wsTemp = Nothing
-    Exit Function
-
-ErrorHandler:
-    SaveManualClipboardImage = False
-    Resume CleanExit
-End Function
+' (SaveManualClipboardImage is now provided in modClipboard.bas)
 
 ' -----------------------------------------------------------------------------
 ' Read binary file into Byte array using ADODB.Stream

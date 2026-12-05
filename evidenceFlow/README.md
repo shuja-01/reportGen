@@ -34,9 +34,10 @@ An all-in-one Excel VBA toolkit helping QA testers capture screenshots live whil
 Zero `.frm`/`.frx` import errors! Every `.bas` module compiles cleanly on its own and provides built-in worksheet consoles (`EvidenceCreator`, `ManualExecution`, `EvidenceUpload`) + native masked Windows Security password prompts:
 1. Open Excel → **Blank Workbook** → Save As **`EvidenceFlow.xlsm`** (*Excel Macro-Enabled Workbook*).
 2. Press **`Alt + F11`** to open the VBA Editor.
-3. Click **File → Import File...** and import all 13 `.bas` files inside `evidenceFlow\vba\`:
+3. Click **File → Import File...** and import all 14 `.bas` files inside `evidenceFlow\vba\`:
    - `modGlobals.bas`
    - `modAuth.bas`
+   - `modClipboard.bas`
    - `modCreatorMark.bas`
    - `modEvidenceCreator.bas`
    - `modEvidenceResult.bas`

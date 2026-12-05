@@ -105,8 +105,8 @@ Private Sub BuildStartSheet(ByVal ws As Worksheet)
 
     Dim bTop As Double
     bTop = ws.Range("A9").Top
-    AddBtn ws, "btnOpenGuide", "How to Use Guide", "OpenHowToUseGuide", 12, bTop, 160, 28, RGB(79, 70, 229)
-    AddBtn ws, "btnOpenConfig", "Configure Jira URL", "GoToConfigSheet", 184, bTop, 160, 28, RGB(71, 85, 105)
+    AddBtn ws, "btnOpenGuide", "How to Use Guide", "EF_OpenHowToUseGuide", 12, bTop, 160, 28, RGB(79, 70, 229)
+    AddBtn ws, "btnOpenConfig", "Configure Jira URL", "EF_GoToConfigSheet", 184, bTop, 160, 28, RGB(71, 85, 105)
     AddBtn ws, "btnCreatorMark", "Version Info", "CreatorMarkButton", 356, bTop, 130, 28, RGB(120, 120, 120)
 End Sub
 

@@ -319,8 +319,14 @@ End Sub
 
 Public Sub LaunchEvidenceUploader()
     If Not TryShowUserForm("frmCredentials", False) Then
-        On Error Resume Next
-        ThisWorkbook.Worksheets(SHEET_UPLOAD).Activate
+        If ActiveSheet.Name = SHEET_UPLOAD Then
+            MsgBox "Floating UserForms are only included when built via Create-EvidenceFlow.bat." & vbCrLf & vbCrLf & _
+                   "Use buttons 1 through 5 right here on the 'EvidenceUpload' sheet!", _
+                   vbInformation, "Bulk Evidence Uploader"
+        Else
+            On Error Resume Next
+            ThisWorkbook.Worksheets(SHEET_UPLOAD).Activate
+        End If
     End If
 End Sub
 
