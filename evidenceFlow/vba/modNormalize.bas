@@ -2,7 +2,7 @@ Attribute VB_Name = "modNormalize"
 Option Explicit
 
 ' =============================================================================
-' modNormalize - Oversized Word (.docx > 2 MB) to PDF & Multi-Part PDF Splitter
+' modNormalize - Oversized Word (.doc/.docx > MaxMB) to PDF & Multi-Part Splitter
 ' =============================================================================
 
 Public Sub NormalizeWordEvidence()
@@ -24,34 +24,51 @@ Public Sub NormalizeWordEvidence()
     Dim DocItem As Variant
     Dim ConvertedCount As Long
     Dim SplitCount As Long
+    Dim TotalConverted As Long
+    Dim TotalSplit As Long
+    Dim TotalNoAction As Long
+    Dim AlreadyReady As Boolean
 
     Set ws = ThisWorkbook.Worksheets(SHEET_UPLOAD)
     LastRow = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
     If LastRow < 2 Then
-        MsgBox "No rows found on EvidenceUpload. Click 'Load Jira Issues and Folder Paths' first.", vbExclamation, "EvidenceFlow"
+        MsgBox "No rows found on EvidenceUpload. Click '1. Load Issue Folders' first.", vbExclamation, "EvidenceFlow"
         Exit Sub
     End If
 
     MaxMB = GetConfiguredMaxFileMb()
-    Set wdApp = CreateObject("Word.Application")
-    wdApp.Visible = False
-    wdApp.DisplayAlerts = 0
 
     For CurrentRow = 2 To LastRow
+        If UCase$(Trim$(CStr(ws.Cells(CurrentRow, 4).Value))) = "SUCCESS" Then
+            GoTo NextRow
+        End If
+
         FolderPath = Trim$(CStr(ws.Cells(CurrentRow, 2).Value))
         If FolderPath = "" Then GoTo NextRow
+
+        If Dir$(FolderPath, vbDirectory) = "" Then
+            ws.Cells(CurrentRow, 4).Value = "FAILED"
+            ws.Cells(CurrentRow, 5).Value = "Evidence folder not found"
+            GoTo NextRow
+        End If
+
         If Right$(FolderPath, 1) <> "\" Then FolderPath = FolderPath & "\"
+        AlreadyReady = (Trim$(CStr(ws.Cells(CurrentRow, 3).Value)) <> "")
 
         ws.Cells(CurrentRow, 4).Value = "NORMALIZING"
         ws.Cells(CurrentRow, 5).Value = "Scanning folder for >" & MaxMB & "MB Word docs..."
         DoEvents
 
         Set DocFiles = New Collection
-        FileName = Dir$(FolderPath & "*.docx")
-        Do While FileName <> ""
-            If Left$(FileName, 2) <> "~$" Then DocFiles.Add FileName
-            FileName = Dir$
-        Loop
+        CollectMatchingFiles FolderPath, "*.docx", DocFiles
+        CollectMatchingFiles FolderPath, "*.doc", DocFiles
+
+        If DocFiles.Count = 0 Then
+            ws.Cells(CurrentRow, 4).Value = IIf(AlreadyReady, "READY", "PENDING")
+            ws.Cells(CurrentRow, 5).Value = "No Word (.doc/.docx) files found - no normalization needed"
+            TotalNoAction = TotalNoAction + 1
+            GoTo NextRow
+        End If
 
         ConvertedCount = 0
         SplitCount = 0
@@ -65,8 +82,16 @@ Public Sub NormalizeWordEvidence()
             DoEvents
 
             If FileSizeMB > MaxMB Then
+                ' Launch hidden Word lazily only when an oversized Word doc is found
+                If wdApp Is Nothing Then
+                    Set wdApp = CreateObject("Word.Application")
+                    wdApp.Visible = False
+                    wdApp.DisplayAlerts = 0
+                End If
+
                 PdfFile = FolderPath & GetFileNameWithoutExtension(FileName) & ".pdf"
                 Application.StatusBar = "Converting to PDF: " & FileName
+                ws.Cells(CurrentRow, 5).Value = "Converting " & FileName & " to PDF..."
                 DoEvents
 
                 Set wdDoc = wdApp.Documents.Open(SourceFile, False, True)
@@ -76,6 +101,7 @@ Public Sub NormalizeWordEvidence()
 
                 If Dir$(PdfFile) <> "" Then
                     ConvertedCount = ConvertedCount + 1
+                    TotalConverted = TotalConverted + 1
                     PdfSizeMB = FileLen(PdfFile) / 1048576#
 
                     If PdfSizeMB > MaxMB Then
@@ -83,6 +109,7 @@ Public Sub NormalizeWordEvidence()
                         DoEvents
                         SplitWordToPdfParts wdApp, SourceFile, FolderPath & GetFileNameWithoutExtension(FileName) & "_part", 2, ws, CurrentRow
                         SplitCount = SplitCount + 1
+                        TotalSplit = TotalSplit + 1
                         On Error Resume Next
                         If Dir$(PdfFile) <> "" Then Kill PdfFile
                         On Error GoTo ErrorHandler
@@ -96,13 +123,14 @@ Public Sub NormalizeWordEvidence()
                     ws.Cells(CurrentRow, 5).Value = "PDF not created for " & FileName
                 End If
             Else
-                ws.Cells(CurrentRow, 4).Value = "DOCX <= " & MaxMB & "MB"
+                ws.Cells(CurrentRow, 4).Value = IIf(AlreadyReady, "READY", "DOCX <= " & MaxMB & "MB")
                 ws.Cells(CurrentRow, 5).Value = FileName & " is within size limit (" & Format$(FileSizeMB, "0.00") & " MB)"
+                TotalNoAction = TotalNoAction + 1
             End If
         Next DocItem
 
-        If DocFiles.Count > 0 And ConvertedCount > 0 Then
-            ws.Cells(CurrentRow, 4).Value = "NORMALIZED"
+        If ConvertedCount > 0 Then
+            ws.Cells(CurrentRow, 4).Value = IIf(AlreadyReady, "READY", "NORMALIZED")
             ws.Cells(CurrentRow, 5).Value = "Converted: " & ConvertedCount & " | Split: " & SplitCount
         End If
 NextRow:
@@ -115,12 +143,33 @@ CleanExit:
     Set wdDoc = Nothing
     Set wdApp = Nothing
     Application.StatusBar = False
-    MsgBox "Normalization Complete!", vbInformation, "EvidenceFlow"
+    MsgBox "Normalization Complete!" & vbCrLf & vbCrLf & _
+           "Word Docs Converted to PDF : " & TotalConverted & vbCrLf & _
+           "Oversized PDFs Split       : " & TotalSplit & vbCrLf & _
+           "No Action Needed (<=Limit) : " & TotalNoAction, vbInformation, "EvidenceFlow"
     Exit Sub
 
 ErrorHandler:
     MsgBox "Normalization Error: " & Err.Description, vbCritical, "EvidenceFlow"
     Resume CleanExit
+End Sub
+
+Private Sub CollectMatchingFiles(ByVal FolderPath As String, ByVal Pattern As String, ByVal TargetCol As Collection)
+    Dim fName As String
+    Dim lowerName As String
+    fName = Dir$(FolderPath & Pattern)
+    Do While fName <> ""
+        lowerName = LCase$(fName)
+        If Left$(fName, 2) <> "~$" Then
+            ' Avoid double-matching .docx when scanning *.doc on Windows Dir$
+            If Pattern = "*.doc" And Right$(lowerName, 5) = ".docx" Then
+                ' Already collected in *.docx pass
+            Else
+                TargetCol.Add fName
+            End If
+        End If
+        fName = Dir$
+    Loop
 End Sub
 
 Public Function GetFileNameWithoutExtension(ByVal FileName As String) As String
