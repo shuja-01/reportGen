@@ -19,6 +19,8 @@ Public Sub EF_OpenAiAnalysisSheet()
         BuildAiAnalysisSheetInternal False
         ThisWorkbook.Worksheets(SHEET_AI).Activate
     End If
+    If Not ActiveWindow Is Nothing Then ActiveWindow.ScrollRow = 6
+    ThisWorkbook.Worksheets(SHEET_AI).Range("A6").Select
 End Sub
 
 Public Sub ClearAiAnalysisRows()
@@ -170,6 +172,8 @@ Public Sub AppendAiAnalysisRow( _
     ws.Range(ws.Cells(nextRow, 1), ws.Cells(nextRow, 11)).WrapText = True
     ws.Range(ws.Cells(nextRow, 1), ws.Cells(nextRow, 11)).VerticalAlignment = xlTop
     ApplyAiBorders ws.Range(ws.Cells(nextRow, 1), ws.Cells(nextRow, 11))
+    ws.Rows(nextRow).EntireRow.AutoFit
+    If ws.Rows(nextRow).RowHeight < 22 Then ws.Rows(nextRow).RowHeight = 22
 End Sub
 
 Private Function EnsureAiSheet() As Worksheet

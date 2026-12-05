@@ -312,7 +312,7 @@ Public Sub ReviewManualSessionScreenshots()
     Next item
 
     Application.StatusBar = False
-    ThisWorkbook.Worksheets(SHEET_AI).Activate
+    EF_OpenAiAnalysisSheet
     MsgBox "AI Relevance Review complete for " & gManualIssueKey & "!" & vbCrLf & _
            "Screenshots analyzed: " & reviewedCount & vbCrLf & _
            "See the 'AIAnalysis' sheet for relevance verdicts, matched steps, and gaps.", _
@@ -376,7 +376,7 @@ NextRow:
     Next r
 
     Application.StatusBar = False
-    ThisWorkbook.Worksheets(SHEET_AI).Activate
+    EF_OpenAiAnalysisSheet
     MsgBox "Batch AI Relevance Review Complete!" & vbCrLf & _
            "Total Screenshots Analyzed: " & totalImages, vbInformation, "EvidenceFlow AI Analysis"
     Exit Sub
