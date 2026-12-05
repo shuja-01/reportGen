@@ -2,20 +2,29 @@ Attribute VB_Name = "modAiConfig"
 Option Explicit
 
 ' =============================================================================
-' modAiConfig - Corporate Internal LLM Configuration & RAM-Only API Key Helper
-' Follows OpenAI-compatible /chat/completions convention (e.g. Llama 4 Vision).
-' API Key is kept strictly in RAM (masked Windows Security prompt) - never saved.
+' modAiConfig - Admin-Configured Internal Corporate LLM Settings
+'
+' ADMIN SETUP (Do this ONCE on your office laptop before sharing workbook):
+'   1. Replace ADMIN_AI_BASE_URL, ADMIN_AI_MODEL, and ADMIN_AI_API_KEY below
+'      with your internal corporate LLM values.
+'   2. In VBA Editor, go to Tools -> VBAProject Properties -> Protection ->
+'      check "Lock project for viewing" and set a password, then save .xlsm.
+'   -> End-user testers will NEVER see or be asked for the AI API key!
 ' =============================================================================
 
-Public Const CFG_AI_ENABLED As String = "B6"       ' Yes / No
-Public Const CFG_AI_BASE_URL As String = "B7"      ' e.g. https://llm.your-company.com
-Public Const CFG_AI_MODEL As String = "B8"         ' e.g. llama4
-Public Const CFG_AI_AUTH_HEADER As String = "B9"   ' Default: Authorization
-Public Const CFG_AI_AUTH_SCHEME As String = "B10"  ' Default: Bearer (or blank for raw key)
-Public Const CFG_AI_AUTO_REVIEW As String = "B11"  ' Yes = auto-analyze on upload; No = manual batch only
+Private Const ADMIN_AI_ENABLED As Boolean = True
+Private Const ADMIN_AI_BASE_URL As String = "https://llm.your-company.com"
+Private Const ADMIN_AI_MODEL As String = "llama4"
+Private Const ADMIN_AI_API_KEY As String = "PASTE_YOUR_INTERNAL_LLM_API_KEY_HERE"
+Private Const ADMIN_AI_AUTH_HEADER As String = "Authorization"
+Private Const ADMIN_AI_AUTH_SCHEME As String = "Bearer"
+Private Const ADMIN_AI_AUTO_REVIEW As Boolean = True
 
-' RAM-Only AI API Key (Never written to worksheet cells)
-Public gAiApiKey As String
+' Optional Config worksheet cells (fallback / toggle if admin leaves defaults)
+Public Const CFG_AI_ENABLED As String = "B6"       ' Yes / No (optional override)
+Public Const CFG_AI_BASE_URL As String = "B7"      ' Optional Base URL override
+Public Const CFG_AI_MODEL As String = "B8"         ' Optional Model override
+Public Const CFG_AI_AUTO_REVIEW As String = "B9"   ' Yes / No (optional override)
 
 Public Function GetAiConfigText(ByVal cellAddr As String, Optional ByVal defaultVal As String = "") As String
     On Error GoTo ErrHandler
@@ -28,22 +37,45 @@ ErrHandler:
 End Function
 
 Public Function IsAiReviewEnabled() As Boolean
-    IsAiReviewEnabled = (UCase$(GetAiConfigText(CFG_AI_ENABLED, "No")) = "YES")
+    Dim sheetVal As String
+    sheetVal = UCase$(GetAiConfigText(CFG_AI_ENABLED, ""))
+    If sheetVal = "NO" Then
+        IsAiReviewEnabled = False
+    ElseIf sheetVal = "YES" Then
+        IsAiReviewEnabled = True
+    Else
+        IsAiReviewEnabled = ADMIN_AI_ENABLED
+    End If
 End Function
 
 Public Function IsAiAutoReviewEnabled() As Boolean
-    IsAiAutoReviewEnabled = IsAiReviewEnabled() And (UCase$(GetAiConfigText(CFG_AI_AUTO_REVIEW, "Yes")) = "YES")
+    If Not IsAiReviewEnabled() Then Exit Function
+    Dim sheetVal As String
+    sheetVal = UCase$(GetAiConfigText(CFG_AI_AUTO_REVIEW, ""))
+    If sheetVal = "NO" Then
+        IsAiAutoReviewEnabled = False
+    ElseIf sheetVal = "YES" Then
+        IsAiAutoReviewEnabled = True
+    Else
+        IsAiAutoReviewEnabled = ADMIN_AI_AUTO_REVIEW
+    End If
 End Function
 
-' -----------------------------------------------------------------------------
-' Build /chat/completions endpoint URL (matches corporate ai-client.js logic)
-' -----------------------------------------------------------------------------
+Public Function GetAiBaseUrl() As String
+    Dim urlVal As String
+    urlVal = Trim$(ADMIN_AI_BASE_URL)
+    If urlVal = "" Or InStr(1, urlVal, "your-company.com", vbTextCompare) > 0 Then
+        urlVal = GetAiConfigText(CFG_AI_BASE_URL, "")
+    End If
+    Do While Len(urlVal) > 0 And Right$(urlVal, 1) = "/"
+        urlVal = Left$(urlVal, Len(urlVal) - 1)
+    Loop
+    GetAiBaseUrl = urlVal
+End Function
+
 Public Function GetAiChatEndpoint() As String
     Dim baseUrl As String
-    baseUrl = GetAiConfigText(CFG_AI_BASE_URL, "")
-    Do While Len(baseUrl) > 0 And Right$(baseUrl, 1) = "/"
-        baseUrl = Left$(baseUrl, Len(baseUrl) - 1)
-    Loop
+    baseUrl = GetAiBaseUrl()
     If baseUrl = "" Then Exit Function
     If LCase$(Right$(baseUrl, 17)) = "/chat/completions" Then
         GetAiChatEndpoint = baseUrl
@@ -52,74 +84,135 @@ Public Function GetAiChatEndpoint() As String
     End If
 End Function
 
-' -----------------------------------------------------------------------------
-' Prompt for Internal LLM API Key using masked Windows Security dialog (RAM only)
-' -----------------------------------------------------------------------------
-Public Sub PromptSetAiApiKey()
-    Dim endpointUrl As String
-    Dim modelName As String
-    Dim outLabel As String
-    Dim outKey As String
+Public Function GetAiModelName() As String
+    Dim m As String
+    m = Trim$(ADMIN_AI_MODEL)
+    If m = "" Then m = GetAiConfigText(CFG_AI_MODEL, "llama4")
+    GetAiModelName = m
+End Function
 
-    endpointUrl = GetAiChatEndpoint()
-    modelName = GetAiConfigText(CFG_AI_MODEL, "llama4")
+Public Function GetAiApiKey() As String
+    Dim k As String
+    k = Trim$(ADMIN_AI_API_KEY)
+    If k = "PASTE_YOUR_INTERNAL_LLM_API_KEY_HERE" Then k = ""
+    GetAiApiKey = k
+End Function
 
-    If endpointUrl = "" Or InStr(1, endpointUrl, "your-company.com", vbTextCompare) > 0 Then
-        MsgBox "Please enter your corporate AI Base URL in Config!B7 (and Model in Config!B8) first.", _
-               vbExclamation, "EvidenceFlow AI Config"
-        Exit Sub
+Public Function GetAiAuthHeader() As String
+    If Trim$(ADMIN_AI_AUTH_HEADER) <> "" Then
+        GetAiAuthHeader = Trim$(ADMIN_AI_AUTH_HEADER)
+    Else
+        GetAiAuthHeader = "Authorization"
     End If
+End Function
 
-    If ShowWindowsMaskedPrompt( _
-        "EvidenceFlow - Internal AI API Key (Masked)", _
-        "Endpoint: " & endpointUrl & " (Model: " & modelName & ")" & vbCrLf & _
-        "Type any label (e.g. APIKEY) in User name and paste your AI API Key in Password (masked, RAM only).", _
-        outLabel, outKey) Then
+Public Function GetAiAuthScheme() As String
+    GetAiAuthScheme = Trim$(ADMIN_AI_AUTH_SCHEME)
+End Function
 
-        If Trim$(outKey) <> "" Then
-            gAiApiKey = Trim$(outKey)
-            MsgBox "AI API Key saved in RAM for this session.", vbInformation, "EvidenceFlow AI"
-        End If
-    End If
-End Sub
-
-Public Sub ClearAiApiKey()
-    gAiApiKey = ""
-    MsgBox "AI API Key cleared from memory.", vbInformation, "EvidenceFlow AI"
-End Sub
-
-Public Function EnsureAiReady(Optional ByVal promptIfMissing As Boolean = True) As Boolean
+Public Function EnsureAiReady(Optional ByVal showMessageOnFail As Boolean = True) As Boolean
     Dim endpointUrl As String
     Dim modelName As String
 
     EnsureAiReady = False
     endpointUrl = GetAiChatEndpoint()
-    modelName = GetAiConfigText(CFG_AI_MODEL, "")
+    modelName = GetAiModelName()
 
     If endpointUrl = "" Or InStr(1, endpointUrl, "your-company.com", vbTextCompare) > 0 Then
-        If promptIfMissing Then
-            MsgBox "AI Base URL is not configured in Config!B7.", vbExclamation, "EvidenceFlow AI"
+        If showMessageOnFail Then
+            MsgBox "AI Base URL is still a placeholder." & vbCrLf & vbCrLf & _
+                   "Open VBA Editor (Alt+F11) -> modAiConfig -> set ADMIN_AI_BASE_URL, ADMIN_AI_MODEL, and ADMIN_AI_API_KEY.", _
+                   vbExclamation, "EvidenceFlow AI Setup Needed"
         End If
         Exit Function
     End If
 
     If modelName = "" Then
-        If promptIfMissing Then
-            MsgBox "AI Model Name is blank in Config!B8 (e.g. llama4).", vbExclamation, "EvidenceFlow AI"
+        If showMessageOnFail Then
+            MsgBox "ADMIN_AI_MODEL is blank in modAiConfig.", vbExclamation, "EvidenceFlow AI Setup Needed"
         End If
         Exit Function
     End If
 
-    If Trim$(gAiApiKey) = "" And promptIfMissing Then
-        PromptSetAiApiKey
+    If Trim$(ADMIN_AI_API_KEY) = "PASTE_YOUR_INTERNAL_LLM_API_KEY_HERE" Then
+        If showMessageOnFail Then
+            MsgBox "AI API Key is not set yet." & vbCrLf & vbCrLf & _
+                   "Open VBA Editor (Alt+F11) -> modAiConfig -> paste your token into ADMIN_AI_API_KEY (leave empty string """" only if your internal LLM needs no key).", _
+                   vbExclamation, "EvidenceFlow AI Setup Needed"
+        End If
+        Exit Function
     End If
 
-    ' Note: some internal gateways allow empty API key on intranet; proceed if URL+Model exist
     EnsureAiReady = True
 End Function
 
 ' -----------------------------------------------------------------------------
-' Base64-encode a binary file on disk for OpenAI-compatible image_url data URI
+' Quick 1-Click AI Gateway Connectivity Check (for Admin Verification)
+' -----------------------------------------------------------------------------
+Public Sub TestAiConnection()
+    On Error GoTo ErrHandler
+
+    If Not EnsureAiReady(True) Then Exit Sub
+
+    Dim endpointUrl As String
+    Dim modelName As String
+    Dim apiKey As String
+    Dim authHdr As String
+    Dim authSch As String
+    Dim http As Object
+    Dim body As String
+    Dim replyText As String
+
+    endpointUrl = GetAiChatEndpoint()
+    modelName = GetAiModelName()
+    apiKey = GetAiApiKey()
+    authHdr = GetAiAuthHeader()
+    authSch = GetAiAuthScheme()
+
+    body = "{""model"":""" & EscapeManualJson(modelName) & """,""temperature"":0.01," & _
+           """messages"":[{""role"":""user"",""content"":""Reply with exactly: AI_OK""}]}"
+
+    Application.StatusBar = "Testing AI connection to " & endpointUrl & "..."
+    DoEvents
+
+    Set http = CreateObject("WinHttp.WinHttpRequest.5.1")
+    http.SetTimeouts 15000, 15000, 45000, 45000
+    http.Open "POST", endpointUrl, False
+    http.setRequestHeader "Accept", "application/json"
+    http.setRequestHeader "Content-Type", "application/json"
+    If apiKey <> "" Then
+        If authSch <> "" Then
+            http.setRequestHeader authHdr, authSch & " " & apiKey
+        Else
+            http.setRequestHeader authHdr, apiKey
+        End If
+    End If
+    http.Send body
+
+    Application.StatusBar = False
+    If http.Status = 200 Then
+        replyText = ExtractFirstJsonString(http.ResponseText, "content")
+        MsgBox "AI Connection Successful! (HTTP 200)" & vbCrLf & vbCrLf & _
+               "Endpoint: " & endpointUrl & vbCrLf & _
+               "Model   : " & modelName & vbCrLf & _
+               "Reply   : " & Left$(replyText, 120), vbInformation, "EvidenceFlow AI Connected"
+    Else
+        MsgBox "AI Connection Failed (HTTP " & http.Status & ")" & vbCrLf & vbCrLf & _
+               "Endpoint: " & endpointUrl & vbCrLf & _
+               "Response: " & Left$(http.ResponseText, 300), vbCritical, "EvidenceFlow AI Error"
+    End If
+
+    Set http = Nothing
+    Exit Sub
+
+ErrHandler:
+    Application.StatusBar = False
+    Set http = Nothing
+    MsgBox "AI Connection Error: " & Err.Description, vbCritical, "EvidenceFlow AI Error"
+End Sub
+
+' -----------------------------------------------------------------------------
+' Base64-encode a binary image file for OpenAI-compatible image_url data URI
 ' -----------------------------------------------------------------------------
 Public Function EncodeFileToBase64(ByVal FilePath As String) As String
     On Error GoTo ErrHandler

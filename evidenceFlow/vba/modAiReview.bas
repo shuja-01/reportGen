@@ -51,10 +51,10 @@ Public Function AnalyzeScreenshotWithAi( _
     End If
 
     endpointUrl = GetAiChatEndpoint()
-    modelName = GetAiConfigText(CFG_AI_MODEL, "")
+    modelName = GetAiModelName()
     If endpointUrl = "" Or modelName = "" Then
         OutVerdict = "CONFIG MISSING"
-        OutReason = "Configure AI Base URL (Config!B7) and Model (Config!B8)"
+        OutReason = "Configure ADMIN_AI_BASE_URL and ADMIN_AI_MODEL inside modAiConfig"
         Exit Function
     End If
 
@@ -95,13 +95,15 @@ Public Function AnalyzeScreenshotWithAi( _
     http.setRequestHeader "Content-Type", "application/json"
     http.setRequestHeader "User-Agent", "EvidenceFlow-AI-Auditor/1.0"
 
-    If Trim$(gAiApiKey) <> "" Then
-        authHeader = GetAiConfigText(CFG_AI_AUTH_HEADER, "Authorization")
-        authScheme = GetAiConfigText(CFG_AI_AUTH_SCHEME, "Bearer")
-        If Trim$(authScheme) <> "" Then
-            http.setRequestHeader authHeader, Trim$(authScheme) & " " & Trim$(gAiApiKey)
+    Dim apiKeyVal As String
+    apiKeyVal = GetAiApiKey()
+    If apiKeyVal <> "" Then
+        authHeader = GetAiAuthHeader()
+        authScheme = GetAiAuthScheme()
+        If authScheme <> "" Then
+            http.setRequestHeader authHeader, authScheme & " " & apiKeyVal
         Else
-            http.setRequestHeader authHeader, Trim$(gAiApiKey)
+            http.setRequestHeader authHeader, apiKeyVal
         End If
     End If
 
@@ -274,7 +276,10 @@ End Function
 Public Sub ReviewManualSessionScreenshots()
     On Error GoTo ErrHandler
 
-    If Trim$(gManualSessionFolder) = "" Or Dir$(gManualSessionFolder, vbDirectory) = "" Then Exit Sub
+    If Trim$(gManualSessionFolder) = "" Or Dir$(gManualSessionFolder, vbDirectory) = "" Then
+        MsgBox "No captured manual execution session screenshots found in memory.", vbInformation, "EvidenceFlow AI"
+        Exit Sub
+    End If
     If Not EnsureAiReady(True) Then Exit Sub
 
     Dim fileName As String

@@ -19,9 +19,9 @@ An all-in-one Excel VBA toolkit helping QA testers capture screenshots live whil
    - Normalizes oversized `.doc`/`.docx` files (`> 2 MB`) into PDF/2-page split PDFs and splits oversized text files (`.txt`, `.log`, `.csv`, `.json`, `.xml`, `.sql`) into `_part_*` files.
    - Fetches Zephyr Execution IDs, uploads all files per issue folder, and updates Execution Result (`PASS`, `FAIL`, `NO CHANGE`) + Execution Comment.
 4. **AI Screenshot Relevance Analysis** (`modAiConfig.bas`, `modTestSteps.bas`, `modAiReview.bas`, `modAiSheet.bas` + `AIAnalysis` tab)
+   - Admin sets `ADMIN_AI_BASE_URL`, `ADMIN_AI_MODEL`, and `ADMIN_AI_API_KEY` **once** inside `modAiConfig.bas`, then password-locks the VBA project (`Tools → VBAProject Properties → Protection → Lock project for viewing`) so testers never see or enter the API key.
    - Fetches each test case's Jira Summary/Scenario and **Zephyr Test Steps** (`GET /rest/zapi/latest/teststep/{issueId}`, cached once per ticket).
-   - Sends uploaded screenshots to your internal corporate OpenAI-compatible Vision LLM (`/chat/completions`, e.g. `llama4`), keeping the AI API key in RAM only via masked Windows Security prompt.
-   - Logs per-screenshot verdicts (`RELEVANT`, `PARTIALLY RELEVANT`, `NOT RELEVANT`), relevance score (`0–100%`), matched step numbers, AI reason, and missing gaps into the **`AIAnalysis`** sheet with live KPI summary counters.
+   - Automatically reviews screenshots on **Stop Execution** and **Bulk Upload** (or anytime via **Run Batch AI Review**), logging verdicts, scores, matched steps, reasons, and gaps into **`AIAnalysis`**.
 
 ---
 

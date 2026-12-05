@@ -76,11 +76,11 @@ Public Sub BuildAiAnalysisSheetInternal(ByVal showDoneMsg As Boolean)
 
     ' Row 3: Action Buttons Strip
     ws.Rows(3).RowHeight = 34
-    AddAiBtn ws, "btnAiKey", "1. Set AI API Key (Masked)", "PromptSetAiApiKey", 10, ws.Range("A3").Top + 4, 175, 26, RGB(71, 85, 105)
-    AddAiBtn ws, "btnAiBatch", "2. Run Batch AI Review (Upload Sheet)", "RunBatchAiReviewOnUploadSheet", 196, ws.Range("A3").Top + 4, 235, 26, RGB(22, 128, 60)
-    AddAiBtn ws, "btnAiClear", "Clear Table", "ClearAiAnalysisRows", 442, ws.Range("A3").Top + 4, 110, 26, RGB(185, 28, 28)
-    AddAiBtn ws, "btnAiCfg", "AI Config (Config!B6:B11)", "EF_GoToConfigSheet", 563, ws.Range("A3").Top + 4, 165, 26, RGB(31, 56, 100)
-    AddAiBtn ws, "btnAiStart", "Back to Start ->", "EF_GoToStartSheet", 739, ws.Range("A3").Top + 4, 125, 26, RGB(79, 70, 229)
+    AddAiBtn ws, "btnAiBatch", "1. Run Batch AI Review (Upload Sheet)", "RunBatchAiReviewOnUploadSheet", 10, ws.Range("A3").Top + 4, 235, 26, RGB(22, 128, 60)
+    AddAiBtn ws, "btnAiManual", "2. Review Last Manual Session", "ReviewManualSessionScreenshots", 256, ws.Range("A3").Top + 4, 195, 26, RGB(15, 118, 110)
+    AddAiBtn ws, "btnAiTest", "Test AI Connection", "TestAiConnection", 462, ws.Range("A3").Top + 4, 135, 26, RGB(71, 85, 105)
+    AddAiBtn ws, "btnAiClear", "Clear Table", "ClearAiAnalysisRows", 608, ws.Range("A3").Top + 4, 105, 26, RGB(185, 28, 28)
+    AddAiBtn ws, "btnAiStart", "Back to Start ->", "EF_GoToStartSheet", 724, ws.Range("A3").Top + 4, 125, 26, RGB(79, 70, 229)
 
     ' Row 5: Analysis Table Headers
     ws.Range("A5:K5").Value = Array( _
@@ -123,7 +123,7 @@ Public Sub BuildAiAnalysisSheetInternal(ByVal showDoneMsg As Boolean)
     Application.ScreenUpdating = prevUpdating
     If showDoneMsg Then
         MsgBox "The 'AIAnalysis' sheet is ready!" & vbCrLf & _
-               "Configure Config!B6:B11 (AI Enabled, Base URL, Model), click 'Set AI API Key (Masked)', and upload or run Batch Review.", _
+               "Admin: set ADMIN_AI_BASE_URL, ADMIN_AI_MODEL & ADMIN_AI_API_KEY inside modAiConfig (Alt+F11), click 'Test AI Connection', then lock VBA project before sharing.", _
                vbInformation, "EvidenceFlow AI"
     End If
     Exit Sub

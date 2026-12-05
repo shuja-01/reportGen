@@ -87,7 +87,7 @@ Public Sub BuildHowToUseGuideInternal(ByVal showDoneMsg As Boolean)
         Array("EvidenceUpload", "Bulk Upload Working Table", "Row 2+: Col A=Jira Issue Key, B=Folder Path, C=Execution ID, D=Upload Status, E=Status Details, F=Execution Result (PASS/FAIL/NO CHANGE), G=Execution Comment.", "Load issue folders, optionally fill Col F & G, then normalize, fetch Execution IDs, and upload."), _
         Array("EvidenceCreator", "Word Evidence Console", "Live screenshot-to-Word capture controls (also available as floating UserForm when auto-built).", "Enter Root Folder & Jira Issue Key, Start Session, capture clipboard screenshots, Stop Session."), _
         Array("ManualExecution", "Live Execution Console", "Live screenshot-to-Zephyr upload controls + PASS/FAIL update + end-of-test Word doc builder + optional AI review.", "Login, Fetch Execution ID, Start Execution, upload screenshots via [F8], Stop & generate Word doc / AI review."), _
-        Array("AIAnalysis", "AI Screenshot Relevance Dashboard", "Live KPIs (% Relevant, Avg Score, counts) + per-screenshot rows showing Jira Key, Steps count, Verdict (RELEVANT/PARTIAL/NOT RELEVANT), Matched Step(s), Reason, and Gaps.", "Set AI API Key (masked), or click 'Run Batch AI Review' to audit all EvidenceUpload folders anytime."), _
+        Array("AIAnalysis", "AI Screenshot Relevance Dashboard", "Live KPIs (% Relevant, Avg Score, counts) + per-screenshot rows showing Jira Key, Steps count, Verdict (RELEVANT/PARTIAL/NOT RELEVANT), Matched Step(s), Reason, and Gaps.", "Auto-populates after Manual Execution or Bulk Upload, or click 'Run Batch AI Review' anytime."), _
         Array("HowToUse", "User Guide (This Tab)", "Full explanation of all sheets, folder layout conventions, 1-key capture, and AI review.", "Read-only reference.") _
     )
     r = WriteTblRows(ws, r, sheetRows)
@@ -113,9 +113,9 @@ Public Sub BuildHowToUseGuideInternal(ByVal showDoneMsg As Boolean)
               "Expects one subfolder per Jira Issue Key inside Root Folder (e.g. C:\Evidences\TMRW-12345\...).", _
               "Already SUCCESS rows and already loaded Execution IDs are skipped automatically on re-runs."), _
         Array("AI Relevance Analysis", _
-              "1) Set Config!B6=Yes, B7=AI URL, B8=Model -> 2) Click 'Set AI API Key (Masked)' on AIAnalysis -> 3) Auto-runs on Stop Execution / Bulk Upload OR click 'Run Batch AI Review'.", _
+              "Admin sets ADMIN_AI_* constants once in modAiConfig & locks VBA project. Testers simply run Manual Execution or Bulk Upload (or click Batch Review on AIAnalysis).", _
               "Fetches Jira Summary/Scenario + Zephyr Test Steps once per ticket (cached) and sends each image to your internal Vision LLM.", _
-              "AI review is non-blocking: Jira uploads never fail if AI times out. API key stays in RAM only.") _
+              "AI review is non-blocking: Jira uploads never fail if AI times out. Testers never see or enter the AI API key.") _
     )
     r = WriteTblRows(ws, r, wfRows)
 

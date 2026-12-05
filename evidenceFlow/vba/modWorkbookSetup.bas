@@ -137,42 +137,34 @@ Private Sub BuildConfigSheet(ByVal ws As Worksheet)
     ws.Range("C5").Value = "Press this 1 key anywhere during a session to capture & auto-add/upload. Recommended: F8, F9, or INSERT (avoid F10 - Windows Menu key)."
 
     ws.Range("A6").Value = "AI Review Enabled?"
-    ws.Range("B6").Value = "No"
-    ws.Range("C6").Value = "Yes = enable AI Screenshot Relevance Analysis against Jira Test Steps (uses your internal corporate LLM)."
+    ws.Range("B6").Value = "Yes"
+    ws.Range("C6").Value = "Yes = enable AI Screenshot Relevance Analysis against Jira Test Steps (API key is hidden inside locked VBA modAiConfig)."
 
-    ws.Range("A7").Value = "AI Base URL"
-    ws.Range("B7").Value = "https://llm.your-company.com"
-    ws.Range("C7").Value = "Internal OpenAI-compatible LLM Base URL (auto-appends /chat/completions if omitted)."
+    ws.Range("A7").Value = "AI Base URL (Optional Override)"
+    ws.Range("B7").Value = ""
+    ws.Range("C7").Value = "Leave blank to use ADMIN_AI_BASE_URL hardcoded in modAiConfig."
 
-    ws.Range("A8").Value = "AI Vision Model Name"
-    ws.Range("B8").Value = "llama4"
-    ws.Range("C8").Value = "Multimodal / Vision-capable model name on your internal LLM gateway (e.g. llama4)."
+    ws.Range("A8").Value = "AI Model (Optional Override)"
+    ws.Range("B8").Value = ""
+    ws.Range("C8").Value = "Leave blank to use ADMIN_AI_MODEL hardcoded in modAiConfig (e.g. llama4)."
 
-    ws.Range("A9").Value = "AI Auth Header Name"
-    ws.Range("B9").Value = "Authorization"
-    ws.Range("C9").Value = "HTTP header for AI API Key (default: Authorization). Enter API Key via masked prompt on AIAnalysis tab."
+    ws.Range("A9").Value = "AI Auto-Review on Upload?"
+    ws.Range("B9").Value = "Yes"
+    ws.Range("C9").Value = "Yes = auto-analyze screenshots on Stop Execution & Bulk Upload; No = run manually via AIAnalysis tab."
 
-    ws.Range("A10").Value = "AI Auth Scheme"
-    ws.Range("B10").Value = "Bearer"
-    ws.Range("C10").Value = "Auth scheme prefix before API key (default: Bearer; leave blank if gateway expects raw key)."
-
-    ws.Range("A11").Value = "AI Auto-Review on Upload?"
-    ws.Range("B11").Value = "Yes"
-    ws.Range("C11").Value = "Yes = auto-analyze screenshots on Stop Execution & Bulk Upload; No = run manually via AIAnalysis tab."
-
-    ws.Range("A1:A11").Font.Bold = True
-    ws.Range("A1:A11").Interior.Color = RGB(217, 225, 242)
-    ws.Range("B1:B11").Interior.Color = RGB(255, 253, 231)
-    ws.Range("C1:C11").Font.Color = RGB(80, 90, 110)
-    ApplyBorders ws.Range("A1:C11")
+    ws.Range("A1:A9").Font.Bold = True
+    ws.Range("A1:A9").Interior.Color = RGB(217, 225, 242)
+    ws.Range("B1:B9").Interior.Color = RGB(255, 253, 231)
+    ws.Range("C1:C9").Font.Color = RGB(80, 90, 110)
+    ApplyBorders ws.Range("A1:C9")
     AddListValidation ws.Range("B5"), "F8,F9,F7,F6,F4,INSERT,SCROLLLOCK,PAUSE"
     AddListValidation ws.Range("B6"), "Yes,No"
-    AddListValidation ws.Range("B11"), "Yes,No"
+    AddListValidation ws.Range("B9"), "Yes,No"
 
-    ws.Columns("A").ColumnWidth = 28
+    ws.Columns("A").ColumnWidth = 30
     ws.Columns("B").ColumnWidth = 48
     ws.Columns("C").ColumnWidth = 74
-    ws.Rows("1:11").RowHeight = 22
+    ws.Rows("1:9").RowHeight = 22
 End Sub
 
 Private Sub BuildEvidenceUploadSheet(ByVal ws As Worksheet)
