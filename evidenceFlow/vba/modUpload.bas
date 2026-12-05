@@ -44,8 +44,7 @@ Public Function UploadEvidenceFile( _
     Dim HeaderBytes() As Byte
     Dim FooterBytes() As Byte
     Dim Body() As Byte
-    Dim Pos As Long
-    Dim i As Long
+    Dim BodyStream As Object
     Dim RetryCount As Long
 
     Boundary = "----ExcelBoundary" & Format$(Now, "yyyymmddhhnnss") & CLng(Timer * 100)
@@ -62,11 +61,16 @@ Public Function UploadEvidenceFile( _
     HeaderBytes = StrConv(HeaderText, vbFromUnicode)
     FooterBytes = StrConv(FooterText, vbFromUnicode)
 
-    ReDim Body(0 To UBound(HeaderBytes) + UBound(FileBytes) + UBound(FooterBytes) + 2)
-    Pos = 0
-    For i = LBound(HeaderBytes) To UBound(HeaderBytes): Body(Pos) = HeaderBytes(i): Pos = Pos + 1: Next i
-    For i = LBound(FileBytes) To UBound(FileBytes): Body(Pos) = FileBytes(i): Pos = Pos + 1: Next i
-    For i = LBound(FooterBytes) To UBound(FooterBytes): Body(Pos) = FooterBytes(i): Pos = Pos + 1: Next i
+    Set BodyStream = CreateObject("ADODB.Stream")
+    BodyStream.Type = 1
+    BodyStream.Open
+    BodyStream.Write HeaderBytes
+    BodyStream.Write FileBytes
+    BodyStream.Write FooterBytes
+    BodyStream.Position = 0
+    Body = BodyStream.Read
+    BodyStream.Close
+    Set BodyStream = Nothing
 
     For RetryCount = 1 To 3
         Set Http = CreateObject("WinHttp.WinHttpRequest.5.1")

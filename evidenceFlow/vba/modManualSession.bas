@@ -128,8 +128,8 @@ Public Function UploadManualScreenshot( _
     Dim HeaderBytes() As Byte
     Dim FooterBytes() As Byte
     Dim RequestBody() As Byte
-    Dim Position As Long
-    Dim ByteIndex As Long
+    Dim BodyStream As Object
+    Dim MimeType As String
     Dim RetryCount As Long
 
     If Trim$(ExecutionId) = "" Then
@@ -147,19 +147,31 @@ Public Function UploadManualScreenshot( _
     RequestUrl = gManualJiraUrl & "/rest/zapi/latest/attachment?entityId=" & Trim$(ExecutionId) & "&entityType=Execution"
     FileBytes = ReadManualFileBytes(ScreenshotPath)
 
+    If LCase$(Right$(FileNameOnly, 4)) = ".jpg" Or LCase$(Right$(FileNameOnly, 5)) = ".jpeg" Then
+        MimeType = "image/jpeg"
+    Else
+        MimeType = "image/png"
+    End If
+
     HeaderText = "--" & Boundary & vbCrLf & _
                  "Content-Disposition: form-data; name=""file""; filename=""" & FileNameOnly & """" & vbCrLf & _
-                 "Content-Type: image/png" & vbCrLf & vbCrLf
+                 "Content-Type: " & MimeType & vbCrLf & vbCrLf
     FooterText = vbCrLf & "--" & Boundary & "--" & vbCrLf
 
     HeaderBytes = StrConv(HeaderText, vbFromUnicode)
     FooterBytes = StrConv(FooterText, vbFromUnicode)
 
-    ReDim RequestBody(0 To UBound(HeaderBytes) + UBound(FileBytes) + UBound(FooterBytes) + 2)
-    Position = 0
-    For ByteIndex = LBound(HeaderBytes) To UBound(HeaderBytes): RequestBody(Position) = HeaderBytes(ByteIndex): Position = Position + 1: Next ByteIndex
-    For ByteIndex = LBound(FileBytes) To UBound(FileBytes): RequestBody(Position) = FileBytes(ByteIndex): Position = Position + 1: Next ByteIndex
-    For ByteIndex = LBound(FooterBytes) To UBound(FooterBytes): RequestBody(Position) = FooterBytes(ByteIndex): Position = Position + 1: Next ByteIndex
+    ' Instant binary assembly via ADODB.Stream (<2ms instead of byte-by-byte loop!)
+    Set BodyStream = CreateObject("ADODB.Stream")
+    BodyStream.Type = 1
+    BodyStream.Open
+    BodyStream.Write HeaderBytes
+    BodyStream.Write FileBytes
+    BodyStream.Write FooterBytes
+    BodyStream.Position = 0
+    RequestBody = BodyStream.Read
+    BodyStream.Close
+    Set BodyStream = Nothing
 
     For RetryCount = 1 To 3
         Set Http = CreateObject("WinHttp.WinHttpRequest.5.1")
@@ -170,7 +182,6 @@ Public Function UploadManualScreenshot( _
         Http.setRequestHeader "X-Atlassian-Token", "nocheck"
         Http.setRequestHeader "Content-Type", "multipart/form-data; boundary=" & Boundary
 
-        ManualPauseSeconds 1
         Http.Send RequestBody
 
         If Http.Status <> 429 Then
@@ -250,28 +261,31 @@ ErrorHandler:
 End Function
 
 ' -----------------------------------------------------------------------------
-' Instant 1-Key Full-Screen Capture -> Save PNG + Note -> Upload live to Zephyr
+' Fast Upload of a pre-captured image (JPG/PNG) into Manual Execution session
 ' -----------------------------------------------------------------------------
-Public Function CaptureFullScreenAndUploadManual(ByVal ScreenshotNote As String) As Boolean
+Public Function UploadPreCapturedManualImage(ByVal SourceImagePath As String, ByVal ScreenshotNote As String) As Boolean
     On Error GoTo ErrorHandler
 
     Dim ScreenshotNumber As Long
+    Dim Ext As String
     Dim ScreenshotPath As String
     Dim NoteFilePath As String
     Dim UploadResult As String
     Dim FileNumber As Integer
 
-    CaptureFullScreenAndUploadManual = False
+    UploadPreCapturedManualImage = False
     If Not gManualExecutionActive Then Exit Function
+    If Dir$(SourceImagePath) = "" Then Exit Function
 
+    Ext = LCase$(Mid$(SourceImagePath, InStrRev(SourceImagePath, ".")))
     ScreenshotNumber = gManualScreenshotCount + 1
     ScreenshotPath = gManualSessionFolder & "\" & gManualIssueKey & "_Shot_" & _
-                     Format$(ScreenshotNumber, "000") & "_" & Format$(Now, "yyyyMMdd_HHmmss") & ".png"
+                     Format$(ScreenshotNumber, "000") & "_" & Format$(Now, "yyyyMMdd_HHmmss") & Ext
 
-    If Not CaptureFullScreenToPng(ScreenshotPath) Then Exit Function
+    FileCopy SourceImagePath, ScreenshotPath
 
     If Trim$(ScreenshotNote) <> "" Then
-        NoteFilePath = Left$(ScreenshotPath, Len(ScreenshotPath) - 4) & ".txt"
+        NoteFilePath = Left$(ScreenshotPath, InStrRev(ScreenshotPath, ".") - 1) & ".txt"
         FileNumber = FreeFile
         Open NoteFilePath For Output As #FileNumber
         Print #FileNumber, Trim$(ScreenshotNote)
@@ -280,18 +294,28 @@ Public Function CaptureFullScreenAndUploadManual(ByVal ScreenshotNote As String)
 
     UploadResult = UploadManualScreenshot(gManualExecutionId, ScreenshotPath)
     If InStr(1, UploadResult, "HTTP 200", vbTextCompare) = 0 And InStr(1, UploadResult, "HTTP 201", vbTextCompare) = 0 Then
-        Application.StatusBar = "EvidenceFlow: Full screenshot saved locally but upload failed (" & Left$(UploadResult, 80) & ")"
+        Application.StatusBar = "EvidenceFlow: Screenshot saved locally but upload failed (" & Left$(UploadResult, 80) & ")"
         Exit Function
     End If
 
     gManualScreenshotCount = ScreenshotNumber
-    CaptureFullScreenAndUploadManual = True
+    UploadPreCapturedManualImage = True
     Exit Function
 
 ErrorHandler:
     On Error Resume Next
     If FileNumber > 0 Then Close #FileNumber
-    CaptureFullScreenAndUploadManual = False
+    UploadPreCapturedManualImage = False
+End Function
+
+Public Function CaptureFullScreenAndUploadManual(ByVal ScreenshotNote As String) As Boolean
+    Dim tempImg As String
+    tempImg = Environ$("TEMP") & "\EF_Man_" & Format$(Now, "yyyyMMdd_HHmmss") & "_" & CLng(Timer * 100) & ".jpg"
+    If CaptureFullScreenToImage(tempImg) Then
+        CaptureFullScreenAndUploadManual = UploadPreCapturedManualImage(tempImg, ScreenshotNote)
+    End If
+    On Error Resume Next
+    If Dir$(tempImg) <> "" Then Kill tempImg
 End Function
 
 Public Function StopManualExecutionSession() As Boolean
@@ -377,9 +401,13 @@ Public Function CreateManualSessionWordDocument(ByVal OutputFolder As String) As
     End If
 
     Set ScreenshotFiles = New Collection
-    FileName = Dir$(gManualSessionFolder & "\*.png")
+    FileName = Dir$(gManualSessionFolder & "\*.*")
     Do While FileName <> ""
-        ScreenshotFiles.Add gManualSessionFolder & "\" & FileName
+        Dim lowerF As String
+        lowerF = LCase$(FileName)
+        If Right$(lowerF, 4) = ".jpg" Or Right$(lowerF, 5) = ".jpeg" Or Right$(lowerF, 4) = ".png" Then
+            ScreenshotFiles.Add gManualSessionFolder & "\" & FileName
+        End If
         FileName = Dir$
     Loop
 
@@ -410,7 +438,7 @@ Public Function CreateManualSessionWordDocument(ByVal OutputFolder As String) As
     For Each ScreenshotItem In ScreenshotFiles
         ScreenshotNumber = ScreenshotNumber + 1
         ScreenshotPath = CStr(ScreenshotItem)
-        NoteFilePath = Left$(ScreenshotPath, Len(ScreenshotPath) - 4) & ".txt"
+        NoteFilePath = Left$(ScreenshotPath, InStrRev(ScreenshotPath, ".") - 1) & ".txt"
         ScreenshotNote = ReadManualScreenshotNote(NoteFilePath)
 
         Application.StatusBar = "EvidenceFlow: adding screenshot " & ScreenshotNumber & " of " & ScreenshotFiles.Count & " to Word..."

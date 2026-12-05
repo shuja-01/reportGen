@@ -238,8 +238,7 @@ Public Function UploadSingleAttachment(ByVal executionId As String, ByVal filePa
     Dim fileBytes() As Byte
     Dim footerBytes() As Byte
     Dim body() As Byte
-    Dim pos As Long
-    Dim i As Long
+    Dim bodyStream As Object
     Dim attempt As Long
     Dim waitSec As Double
     Dim retryAfter As String
@@ -257,14 +256,16 @@ Public Function UploadSingleAttachment(ByVal executionId As String, ByVal filePa
     headerBytes = StrConv(headerText, vbFromUnicode)
     footerBytes = StrConv(footerText, vbFromUnicode)
 
-    ReDim body(0 To (UBound(headerBytes) - LBound(headerBytes) + 1) + _
-                    (UBound(fileBytes) - LBound(fileBytes) + 1) + _
-                    (UBound(footerBytes) - LBound(footerBytes) + 1) - 1)
-
-    pos = 0
-    For i = LBound(headerBytes) To UBound(headerBytes): body(pos) = headerBytes(i): pos = pos + 1: Next i
-    For i = LBound(fileBytes) To UBound(fileBytes): body(pos) = fileBytes(i): pos = pos + 1: Next i
-    For i = LBound(footerBytes) To UBound(footerBytes): body(pos) = footerBytes(i): pos = pos + 1: Next i
+    Set bodyStream = CreateObject("ADODB.Stream")
+    bodyStream.Type = 1
+    bodyStream.Open
+    bodyStream.Write headerBytes
+    bodyStream.Write fileBytes
+    bodyStream.Write footerBytes
+    bodyStream.Position = 0
+    body = bodyStream.Read
+    bodyStream.Close
+    Set bodyStream = Nothing
 
     paceSec = GetConfigNumber(CFG_PACE_SECONDS, 1)
 

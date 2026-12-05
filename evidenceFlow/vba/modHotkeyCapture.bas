@@ -16,6 +16,7 @@ Private Const DESKTOPVERTRES As Long = 117
 Private Const DESKTOPHORZRES As Long = 118
 Private Const SM_CXSCREEN As Long = 0
 Private Const SM_CYSCREEN As Long = 1
+Private Const JPEG_ENCODER_CLSID As String = "{557CF401-1A04-11D3-9A73-0000F81EF32E}"
 Private Const PNG_ENCODER_CLSID As String = "{557CF406-1A04-11D3-9A73-0000F81EF32E}"
 
 Private Type GUID
@@ -117,16 +118,17 @@ Public Function GetConfiguredHotkeyVKey() As Long
 End Function
 
 ' -----------------------------------------------------------------------------
-' Capture full primary screen directly to a PNG file using Windows GDI + GDI+
+' Capture full primary screen directly to JPG (fast, ~120KB) or PNG via GDI+
 ' Works even when Excel is minimized or in the background (zero UI flicker!)
 ' -----------------------------------------------------------------------------
-Public Function CaptureFullScreenToPng(ByVal OutputPngPath As String) As Boolean
+Public Function CaptureFullScreenToImage(ByVal OutputImagePath As String) As Boolean
     On Error GoTo ErrHandler
 
     Dim screenW As Long
     Dim screenH As Long
     Dim startupIn As GdiplusStartupInput
-    Dim pngClsid As GUID
+    Dim encClsid As GUID
+    Dim clsidStr As String
     Dim gdiStatus As Long
 
 #If VBA7 Then
@@ -145,7 +147,7 @@ Public Function CaptureFullScreenToPng(ByVal OutputPngPath As String) As Boolean
     Dim gdipBitmap As Long
 #End If
 
-    CaptureFullScreenToPng = False
+    CaptureFullScreenToImage = False
 
     hScreenDC = GetDC(0)
     If hScreenDC = 0 Then Exit Function
@@ -167,16 +169,22 @@ Public Function CaptureFullScreenToPng(ByVal OutputPngPath As String) As Boolean
     BitBlt hMemDC, 0, 0, screenW, screenH, hScreenDC, 0, 0, SRCCOPY
     SelectObject hMemDC, hOldBmp
 
-    ' Encode HBITMAP directly to compressed PNG via built-in gdiplus.dll
+    If LCase$(Right$(OutputImagePath, 4)) = ".png" Then
+        clsidStr = PNG_ENCODER_CLSID
+    Else
+        clsidStr = JPEG_ENCODER_CLSID
+    End If
+
+    ' Encode HBITMAP directly via built-in gdiplus.dll (~25ms for JPEG!)
     startupIn.GdiplusVersion = 1
     gdiStatus = GdiplusStartup(gdipToken, startupIn, 0)
     If gdiStatus = 0 And gdipToken <> 0 Then
-        If CLSIDFromString(StrPtr(PNG_ENCODER_CLSID), pngClsid) = 0 Then
+        If CLSIDFromString(StrPtr(clsidStr), encClsid) = 0 Then
             If GdipCreateBitmapFromHBITMAP(hBmp, 0, gdipBitmap) = 0 And gdipBitmap <> 0 Then
-                If Dir$(OutputPngPath) <> "" Then Kill OutputPngPath
-                If GdipSaveImageToFile(gdipBitmap, StrPtr(OutputPngPath), pngClsid, 0) = 0 Then
-                    If Dir$(OutputPngPath) <> "" Then
-                        If FileLen(OutputPngPath) > 0 Then CaptureFullScreenToPng = True
+                If Dir$(OutputImagePath) <> "" Then Kill OutputImagePath
+                If GdipSaveImageToFile(gdipBitmap, StrPtr(OutputImagePath), encClsid, 0) = 0 Then
+                    If Dir$(OutputImagePath) <> "" Then
+                        If FileLen(OutputImagePath) > 0 Then CaptureFullScreenToImage = True
                     End If
                 End If
                 GdipDisposeImage gdipBitmap
@@ -193,8 +201,12 @@ CleanExit:
     Exit Function
 
 ErrHandler:
-    CaptureFullScreenToPng = False
+    CaptureFullScreenToImage = False
     Resume CleanExit
+End Function
+
+Public Function CaptureFullScreenToPng(ByVal OutputPngPath As String) As Boolean
+    CaptureFullScreenToPng = CaptureFullScreenToImage(OutputPngPath)
 End Function
 
 ' -----------------------------------------------------------------------------
@@ -283,10 +295,20 @@ Public Sub HandleOneKeyFullScreenCapture()
     Dim uf As Object
 
     keyLabel = GetConfiguredHotkeyName()
-    Application.StatusBar = "EvidenceFlow [" & keyLabel & "]: Capturing full screen..."
+    ' Snap screen ONCE into a fast ~120KB JPEG (~25ms) and Beep IMMEDIATELY
+    ' so the tester can move to the next screen right away!
+    Dim sharedSnapPath As String
+    sharedSnapPath = Environ$("TEMP") & "\EF_Snap_" & Format$(Now, "yyyyMMdd_HHmmss") & "_" & CLng(Timer * 100) & ".jpg"
+    If Not CaptureFullScreenToImage(sharedSnapPath) Then
+        Application.StatusBar = "EvidenceFlow [" & keyLabel & "]: Screen capture failed."
+        Exit Sub
+    End If
+    Beep
+
+    Application.StatusBar = "EvidenceFlow [" & keyLabel & "]: Captured! Saving/uploading..."
     DoEvents
 
-    ' 1. Live Manual Test Execution -> Capture full screen & upload directly to Zephyr
+    ' 1. Live Manual Test Execution -> Copy fast JPEG & upload directly to Zephyr
     If gManualExecutionActive Then
         Dim manualNote As String
         manualNote = Trim$(CStr(ThisWorkbook.Worksheets(SHEET_MANUAL).Range("B7").Value))
@@ -296,7 +318,7 @@ Public Sub HandleOneKeyFullScreenCapture()
             End If
         Next uf
 
-        If CaptureFullScreenAndUploadManual(manualNote) Then
+        If UploadPreCapturedManualImage(sharedSnapPath, manualNote) Then
             capturedAny = True
             ThisWorkbook.Worksheets(SHEET_MANUAL).Range("B7").Value = ""
             ThisWorkbook.Worksheets(SHEET_MANUAL).Range("B9").Value = gManualScreenshotCount
@@ -311,7 +333,7 @@ Public Sub HandleOneKeyFullScreenCapture()
         End If
     End If
 
-    ' 2. Evidence Creator -> Capture full screen & append straight into active Word .docx
+    ' 2. Evidence Creator -> Append fast JPEG straight into active Word .docx
     If gEvidenceSessionActive Then
         Dim creatorNote As String
         creatorNote = Trim$(CStr(ThisWorkbook.Worksheets(SHEET_CREATOR).Range("B6").Value))
@@ -321,7 +343,7 @@ Public Sub HandleOneKeyFullScreenCapture()
             End If
         Next uf
 
-        If CaptureFullScreenToEvidenceDoc(creatorNote) Then
+        If AppendImageFileToEvidenceDoc(sharedSnapPath, creatorNote) Then
             capturedAny = True
             ThisWorkbook.Worksheets(SHEET_CREATOR).Range("B6").Value = ""
             ThisWorkbook.Worksheets(SHEET_CREATOR).Range("B7").Value = gEvidenceScreenshotCount
@@ -335,11 +357,14 @@ Public Sub HandleOneKeyFullScreenCapture()
         End If
     End If
 
+    On Error Resume Next
+    If Dir$(sharedSnapPath) <> "" Then Kill sharedSnapPath
+    On Error GoTo ErrHandler
+
     If capturedAny Then
-        Beep
-        Application.StatusBar = "EvidenceFlow [" & keyLabel & "]: Screenshot captured & saved/uploaded at " & Format$(Now, "hh:nn:ss")
+        Application.StatusBar = "EvidenceFlow [" & keyLabel & "]: Screenshot done at " & Format$(Now, "hh:nn:ss")
     Else
-        Application.StatusBar = "EvidenceFlow [" & keyLabel & "]: Capture failed - check session status."
+        Application.StatusBar = "EvidenceFlow [" & keyLabel & "]: Save/upload failed - check session status."
     End If
     Exit Sub
 
