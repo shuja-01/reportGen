@@ -129,16 +129,21 @@ Private Sub BuildConfigSheet(ByVal ws As Worksheet)
     ws.Range("B4").Value = 1
     ws.Range("C4").Value = "Pause between Jira/Zephyr API requests to prevent HTTP 429 rate limiting."
 
-    ws.Range("A1:A4").Font.Bold = True
-    ws.Range("A1:A4").Interior.Color = RGB(217, 225, 242)
-    ws.Range("B1:B4").Interior.Color = RGB(255, 253, 231)
-    ws.Range("C1:C4").Font.Color = RGB(80, 90, 110)
-    ApplyBorders ws.Range("A1:C4")
+    ws.Range("A5").Value = "1-Key Capture Hotkey"
+    ws.Range("B5").Value = "F8"
+    ws.Range("C5").Value = "Press this 1 key anywhere (even outside Excel) during a session to capture full screen & auto-add/upload (F8, F9, F7, F6, INSERT, SCROLLLOCK)."
+
+    ws.Range("A1:A5").Font.Bold = True
+    ws.Range("A1:A5").Interior.Color = RGB(217, 225, 242)
+    ws.Range("B1:B5").Interior.Color = RGB(255, 253, 231)
+    ws.Range("C1:C5").Font.Color = RGB(80, 90, 110)
+    ApplyBorders ws.Range("A1:C5")
+    AddListValidation ws.Range("B5"), "F8,F9,F7,F6,F4,INSERT,SCROLLLOCK,PAUSE"
 
     ws.Columns("A").ColumnWidth = 28
     ws.Columns("B").ColumnWidth = 48
     ws.Columns("C").ColumnWidth = 68
-    ws.Rows("1:4").RowHeight = 22
+    ws.Rows("1:5").RowHeight = 22
 End Sub
 
 Private Sub BuildEvidenceUploadSheet(ByVal ws As Worksheet)
@@ -196,7 +201,7 @@ Private Sub BuildEvidenceCreatorSheet(ByVal ws As Worksheet)
     ws.Rows(1).RowHeight = 28
 
     ws.Range("A2:C2").Merge
-    ws.Range("A2").Value = "IMPORTANT: Take a screenshot (Win+Shift+S), do not copy anything else, then click 'Add Screenshot'."
+    ws.Range("A2").Value = "1-KEY MODE: Start Session, then simply press [F8] anywhere (even in Chrome/App) to capture full screen & auto-add! (Or Win+Shift+S -> Add Screenshot for cropped area.)"
     ws.Range("A2").Font.Color = RGB(185, 28, 28)
     ws.Range("A2").Font.Bold = True
 
@@ -237,7 +242,7 @@ Private Sub BuildManualExecutionSheet(ByVal ws As Worksheet)
     ws.Rows(1).RowHeight = 28
 
     ws.Range("A2:C2").Merge
-    ws.Range("A2").Value = "Login (masked) -> Fetch Execution ID -> Start Execution -> Take screenshot (Win+Shift+S) -> Upload Clipboard Now -> Stop & Create Word Doc."
+    ws.Range("A2").Value = "1-KEY MODE: Login -> Fetch Exec ID -> Start Execution -> press [F8] anywhere to capture full screen & auto-upload live! (Stop Execution creates optional Word doc.)"
     ws.Range("A2").Font.Italic = True
 
     ws.Range("A4:A10").Value = Application.Transpose(Array( _

@@ -69,7 +69,8 @@ Public Function StartManualExecutionSession() As Boolean
 
     gManualScreenshotCount = 0
     gManualExecutionActive = True
-    gManualClipboardMonitoring = False
+    gManualClipboardMonitoring = True
+    StartGlobalHotkeyMonitor
     StartManualExecutionSession = True
 
 CleanExit:
@@ -248,6 +249,51 @@ ErrorHandler:
     MsgBox "The screenshot could not be processed." & vbCrLf & Err.Description, vbCritical, "EvidenceFlow"
 End Function
 
+' -----------------------------------------------------------------------------
+' Instant 1-Key Full-Screen Capture -> Save PNG + Note -> Upload live to Zephyr
+' -----------------------------------------------------------------------------
+Public Function CaptureFullScreenAndUploadManual(ByVal ScreenshotNote As String) As Boolean
+    On Error GoTo ErrorHandler
+
+    Dim ScreenshotNumber As Long
+    Dim ScreenshotPath As String
+    Dim NoteFilePath As String
+    Dim UploadResult As String
+    Dim FileNumber As Integer
+
+    CaptureFullScreenAndUploadManual = False
+    If Not gManualExecutionActive Then Exit Function
+
+    ScreenshotNumber = gManualScreenshotCount + 1
+    ScreenshotPath = gManualSessionFolder & "\" & gManualIssueKey & "_Shot_" & _
+                     Format$(ScreenshotNumber, "000") & "_" & Format$(Now, "yyyyMMdd_HHmmss") & ".png"
+
+    If Not CaptureFullScreenToPng(ScreenshotPath) Then Exit Function
+
+    If Trim$(ScreenshotNote) <> "" Then
+        NoteFilePath = Left$(ScreenshotPath, Len(ScreenshotPath) - 4) & ".txt"
+        FileNumber = FreeFile
+        Open NoteFilePath For Output As #FileNumber
+        Print #FileNumber, Trim$(ScreenshotNote)
+        Close #FileNumber
+    End If
+
+    UploadResult = UploadManualScreenshot(gManualExecutionId, ScreenshotPath)
+    If InStr(1, UploadResult, "HTTP 200", vbTextCompare) = 0 And InStr(1, UploadResult, "HTTP 201", vbTextCompare) = 0 Then
+        Application.StatusBar = "EvidenceFlow: Full screenshot saved locally but upload failed (" & Left$(UploadResult, 80) & ")"
+        Exit Function
+    End If
+
+    gManualScreenshotCount = ScreenshotNumber
+    CaptureFullScreenAndUploadManual = True
+    Exit Function
+
+ErrorHandler:
+    On Error Resume Next
+    If FileNumber > 0 Then Close #FileNumber
+    CaptureFullScreenAndUploadManual = False
+End Function
+
 Public Function StopManualExecutionSession() As Boolean
     On Error GoTo ErrorHandler
     StopManualExecutionSession = False
@@ -259,6 +305,7 @@ Public Function StopManualExecutionSession() As Boolean
 
     gManualClipboardMonitoring = False
     gManualExecutionActive = False
+    If Not gEvidenceSessionActive Then StopGlobalHotkeyMonitor
     Application.StatusBar = False
     StopManualExecutionSession = True
     Exit Function

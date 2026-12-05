@@ -83,7 +83,7 @@ Public Sub BuildHowToUseGuideInternal(ByVal showDoneMsg As Boolean)
     Dim sheetRows As Variant
     sheetRows = Array( _
         Array("Start", "Main Launcher Dashboard", "1-click launch buttons for all 3 EvidenceFlow modules + Guide, Config, and Version Info.", "Start here to launch Evidence Creator, Manual Execution, or Bulk Uploader."), _
-        Array("Config", "Global Settings", "B1 = Jira Base URL (no trailing slash), B2 = Max File Size MB (default 2), B3 = Default Root Folder, B4 = API Pacing.", "Set Config!B1 to your corporate Jira URL before running any Zephyr/Jira action."), _
+        Array("Config", "Global Settings", "B1 = Jira Base URL (no trailing slash), B2 = Max File Size MB (default 2), B3 = Default Root Folder, B4 = API Pacing, B5 = 1-Key Capture Hotkey (default F8).", "Set Config!B1 to your corporate Jira URL before running any Zephyr/Jira action."), _
         Array("EvidenceUpload", "Bulk Upload Working Table", "Row 2+: Col A=Jira Issue Key, B=Folder Path, C=Execution ID, D=Upload Status, E=Status Details, F=Execution Result (PASS/FAIL/NO CHANGE), G=Execution Comment.", "Load issue folders, optionally fill Col F & G, then normalize, fetch Execution IDs, and upload."), _
         Array("EvidenceCreator", "Word Evidence Console", "Live screenshot-to-Word capture controls (also available as floating UserForm when auto-built).", "Enter Root Folder & Jira Issue Key, Start Session, capture clipboard screenshots, Stop Session."), _
         Array("ManualExecution", "Live Execution Console", "Live screenshot-to-Zephyr upload controls + PASS/FAIL update + end-of-test Word doc builder.", "Login, Fetch Execution ID, Start Execution, upload screenshots live, Stop & generate Word doc."), _
@@ -100,13 +100,13 @@ Public Sub BuildHowToUseGuideInternal(ByVal showDoneMsg As Boolean)
     Dim wfRows As Variant
     wfRows = Array( _
         Array("Evidence Creator", _
-              "1) Pick Root Folder & Jira Key -> 2) Start Session -> 3) Take screenshot (Win+Shift+S), add optional note, click Add Screenshot -> 4) Stop Session.", _
+              "1) Pick Root Folder & Jira Key -> 2) Start Session -> 3) Press [F8] anywhere (even in Chrome/App) for 1-key full screenshot + auto-add (or Win+Shift+S -> Add Screenshot) -> 4) Stop Session.", _
               "Creates <RootFolder>\<JiraKey>\<JiraKey>_Evidence_yyyyMMdd_HHmmss.docx automatically.", _
-              "Do not copy text/files between taking a screenshot and clicking Add Screenshot."), _
+              "Listen for a subtle Beep confirming each 1-key [F8] capture! Change key anytime in Config!B5."), _
         Array("Manual Test Execution", _
-              "1) Login & enter Jira Key -> 2) Fetch Execution ID -> 3) Start Execution -> 4) Take screenshots & click Upload Clipboard Now -> 5) Stop Execution (choose PASS/FAIL + optional Word doc).", _
+              "1) Login & enter Jira Key -> 2) Fetch Execution ID -> 3) Start Execution -> 4) Press [F8] anywhere for 1-key full screenshot + live Zephyr upload (or Win+Shift+S -> Upload Clipboard Now) -> 5) Stop Execution.", _
               "Saves temporary PNG + note TXT files in %TEMP%\EvidenceFlowManualExecution\ and uploads live to Zephyr.", _
-              "At Stop Execution, choose YES to compile all uploaded screenshots & notes into one clean .docx!"), _
+              "1-Key [F8] works even when Excel is minimized! At Stop Execution, choose YES to build a Word .docx."), _
         Array("Bulk Evidence Uploader", _
               "1) Enter Root Folder -> 2) Load Jira Issues & Folder Paths -> 3) Normalize Evidence (>2MB .docx -> PDF / 2-page split PDFs) -> 4) Get Execution IDs -> 5) Upload Evidence.", _
               "Expects one subfolder per Jira Issue Key inside Root Folder (e.g. C:\Evidences\TMRW-12345\...).", _

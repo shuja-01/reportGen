@@ -37,7 +37,7 @@ Private Sub btnStartEvidenceSession_Click()
         Me.btnStartEvidenceSession.Enabled = False
         Me.btnAddScreenshot.Enabled = True
         Me.btnStopEvidenceSession.Enabled = True
-        Me.lblCreatorStatus.Caption = "Active: " & gEvidenceIssueKey & " | Screenshots: 0"
+        Me.lblCreatorStatus.Caption = "Active: " & gEvidenceIssueKey & " | Press [" & GetConfiguredHotkeyName() & "] anywhere to auto-add!"
     End If
 End Sub
 

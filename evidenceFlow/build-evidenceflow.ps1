@@ -42,6 +42,7 @@ try {
         "modGlobals.bas",
         "modAuth.bas",
         "modClipboard.bas",
+        "modHotkeyCapture.bas",
         "modCreatorMark.bas",
         "modEvidenceCreator.bas",
         "modEvidenceResult.bas",

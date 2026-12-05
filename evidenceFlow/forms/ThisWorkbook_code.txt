@@ -8,6 +8,7 @@ Private Sub Workbook_BeforeClose(Cancel As Boolean)
     Dim UserChoice As VbMsgBoxResult
 
     If Not gEvidenceSessionActive Then
+        StopGlobalHotkeyMonitor
         Exit Sub
     End If
 

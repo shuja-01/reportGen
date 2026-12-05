@@ -126,7 +126,7 @@ Private Sub btnStartManualExecution_Click()
 
     Me.lblManualScreenshotCount.Caption = "Screenshots uploaded: 0"
     Me.lblManualExecutionStatus.Caption = "Manual execution active for " & gManualIssueKey
-    Me.lblManualMonitorStatus.Caption = "Screenshot mode: Manual Clipboard Upload"
+    Me.lblManualMonitorStatus.Caption = "1-Key Capture ACTIVE: Press [" & GetConfiguredHotkeyName() & "] anywhere to capture & upload!"
 End Sub
 
 Private Sub btnUploadClipboardNow_Click()

@@ -103,6 +103,9 @@ Public Function StartEvidenceSession( _
     gEvidenceScreenshotCount = 0
     gEvidenceSessionActive = True
 
+    ' Automatically activate 1-Key global full-screen capture hotkey (default: F8)
+    StartGlobalHotkeyMonitor
+
     StartEvidenceSession = True
     Set FileSystem = Nothing
     Exit Function
@@ -253,6 +256,7 @@ Public Function StopEvidenceSession() As Boolean
 
     Set endRange = Nothing
     gEvidenceSessionActive = False
+    If Not gManualExecutionActive Then StopGlobalHotkeyMonitor
     StopEvidenceSession = True
     Exit Function
 
@@ -282,5 +286,61 @@ Public Sub CleanupEvidenceSession()
     End If
 
     gEvidenceSessionActive = False
+    StopGlobalHotkeyMonitor
     Application.StatusBar = False
 End Sub
+
+' -----------------------------------------------------------------------------
+' Instant 1-Key Full-Screen Capture -> Directly append PNG into active Word doc
+' -----------------------------------------------------------------------------
+Public Function CaptureFullScreenToEvidenceDoc(Optional ByVal ScreenshotNote As String = "") As Boolean
+    On Error GoTo ErrorHandler
+
+    Dim endRange As Object
+    Dim tempPng As String
+    Dim newPic As Object
+    Dim nextShotNum As Long
+
+    CaptureFullScreenToEvidenceDoc = False
+    If Not gEvidenceSessionActive Or gEvidenceWordDoc Is Nothing Then Exit Function
+
+    tempPng = Environ$("TEMP") & "\EF_Full_" & Format$(Now, "yyyyMMdd_HHmmss") & "_" & CLng(Timer * 100) & ".png"
+    If Not CaptureFullScreenToPng(tempPng) Then Exit Function
+
+    nextShotNum = gEvidenceScreenshotCount + 1
+    ScreenshotNote = Trim$(ScreenshotNote)
+
+    Set endRange = gEvidenceWordDoc.Content
+    endRange.Collapse 0
+    endRange.InsertAfter "Screenshot #" & nextShotNum & " (" & Format$(Now, "dd-mmm-yyyy hh:mm:ss") & ")" & vbCrLf
+    If ScreenshotNote <> "" Then
+        endRange.Collapse 0
+        endRange.InsertAfter "Note: " & ScreenshotNote & vbCrLf
+    End If
+
+    endRange.Collapse 0
+    Set newPic = gEvidenceWordDoc.InlineShapes.AddPicture(FileName:=tempPng, LinkToFile:=False, SaveWithDocument:=True, Range:=endRange)
+    If Not newPic Is Nothing Then
+        newPic.LockAspectRatio = True
+        If newPic.Width > 460 Then newPic.Width = 460
+    End If
+
+    Set endRange = gEvidenceWordDoc.Content
+    endRange.Collapse 0
+    endRange.InsertAfter vbCrLf & String$(50, "-") & vbCrLf & vbCrLf
+
+    gEvidenceWordDoc.Save
+    gEvidenceScreenshotCount = nextShotNum
+    CaptureFullScreenToEvidenceDoc = True
+
+    On Error Resume Next
+    If Dir$(tempPng) <> "" Then Kill tempPng
+    Set newPic = Nothing
+    Set endRange = Nothing
+    Exit Function
+
+ErrorHandler:
+    CaptureFullScreenToEvidenceDoc = False
+    On Error Resume Next
+    If tempPng <> "" And Dir$(tempPng) <> "" Then Kill tempPng
+End Function

@@ -43,11 +43,15 @@ End Sub
 
 Public Sub Sheet_StartEvidenceSession()
     Dim ws As Worksheet
+    Dim hk As String
     Set ws = ThisWorkbook.Worksheets(SHEET_CREATOR)
     If StartEvidenceSession(CStr(ws.Range("B4").Value), CStr(ws.Range("B5").Value)) Then
+        hk = GetConfiguredHotkeyName()
         ws.Range("B7").Value = 0
-        ws.Range("B8").Value = "ACTIVE - " & gEvidenceDocumentPath
-        MsgBox "Evidence session started!" & vbCrLf & "File: " & gEvidenceDocumentPath, vbInformation, "Evidence Creator"
+        ws.Range("B8").Value = "ACTIVE - Press [" & hk & "] anywhere to capture & add! (" & gEvidenceDocumentPath & ")"
+        MsgBox "Evidence session started!" & vbCrLf & vbCrLf & _
+               "1-Key Quick Capture is ACTIVE: just press [" & hk & "] anywhere (even inside Chrome/App) to capture a full screenshot and add it automatically!" & vbCrLf & vbCrLf & _
+               "File: " & gEvidenceDocumentPath, vbInformation, "Evidence Creator"
     End If
 End Sub
 
@@ -153,9 +157,13 @@ Public Sub Sheet_StartManualExecution()
     gManualExecutionId = Trim$(CStr(ws.Range("B6").Value))
 
     If StartManualExecutionSession() Then
+        Dim hk As String
+        hk = GetConfiguredHotkeyName()
         ws.Range("B9").Value = 0
-        ws.Range("B10").Value = "ACTIVE - Issue " & gManualIssueKey & " (Exec " & gManualExecutionId & ")"
-        MsgBox "Manual execution session started!" & vbCrLf & "Take screenshots (Win+Shift+S) and click 'Upload Clipboard Now'.", vbInformation, "EvidenceFlow"
+        ws.Range("B10").Value = "ACTIVE - Press [" & hk & "] anywhere to capture & upload! (Exec " & gManualExecutionId & ")"
+        MsgBox "Manual execution session started!" & vbCrLf & vbCrLf & _
+               "1-Key Quick Capture is ACTIVE: just press [" & hk & "] anywhere (even inside Chrome/App) to capture a full screenshot and upload it live to Zephyr!" & vbCrLf & _
+               "(Or use Win+Shift+S + '4. Upload Clipboard Now' for cropped screenshots.)", vbInformation, "EvidenceFlow"
     End If
 End Sub
 

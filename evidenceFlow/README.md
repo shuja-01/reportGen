@@ -9,10 +9,10 @@ An all-in-one Excel VBA toolkit helping QA testers capture screenshots live whil
 1. **Evidence Creator** (`modEvidenceCreator.bas` + `frmEvidenceCreator` / `EvidenceCreator` tab)
    - Pick a Root Evidence Folder and enter a Jira Issue Key (e.g., `TMRW-12345`).
    - Automatically creates `<RootFolder>\<JiraKey>\<JiraKey>_Evidence_yyyyMMdd_HHmmss.docx`.
-   - Take screenshots (`Win + Shift + S`), add optional notes, click **Add Screenshot** to append scaled images live, and click **Stop Session** for a timestamped completion summary.
+   - **1-Key Instant Full-Screen Capture**: Once a session starts, simply press **`F8`** anywhere on your laptop (even inside Chrome/App with Excel minimized) — it captures the full screen, plays a subtle confirmation beep, and automatically appends it to the Word doc! *(You can still use `Win + Shift + S` + **Add Screenshot** for cropped regions, or change the key in `Config!B5`.)*
 2. **Manual Test Execution** (`modManualApi.bas`, `modManualSession.bas` + `frmManualExecution` / `ManualExecution` tab)
    - Authenticate to Jira, fetch the Jira Issue ID & Zephyr Execution ID, and start a live execution session.
-   - Capture clipboard screenshots (`Win + Shift + S`) + optional notes and upload them **live** to Zephyr (`POST /rest/zapi/latest/attachment?entityId=...&entityType=Execution`).
+   - **1-Key Instant Capture & Live Upload**: Press **`F8`** anywhere on your laptop (even with Excel minimized) to capture the full screen and upload it straight to Zephyr (`POST /rest/zapi/latest/attachment?entityId=...&entityType=Execution`) automatically! *(Or use `Win + Shift + S` + **Upload Clipboard Now** for cropped snips.)*
    - On **Stop Execution**, optionally mark Zephyr Execution as **PASS** / **FAIL** (with comment) and compile all captured session screenshots + notes into one consolidated **Word (`.docx`) evidence document**.
 3. **Bulk Evidence Uploader** (`modUpload.bas`, `modNormalize.bas`, `modZephyr.bas`, `modEvidenceResult.bas` + `frmCredentials` / `EvidenceUpload` tab)
    - Loads all Jira Issue subfolders from your Root Folder into `EvidenceUpload`.
@@ -34,10 +34,11 @@ An all-in-one Excel VBA toolkit helping QA testers capture screenshots live whil
 Zero `.frm`/`.frx` import errors! Every `.bas` module compiles cleanly on its own and provides built-in worksheet consoles (`EvidenceCreator`, `ManualExecution`, `EvidenceUpload`) + native masked Windows Security password prompts:
 1. Open Excel → **Blank Workbook** → Save As **`EvidenceFlow.xlsm`** (*Excel Macro-Enabled Workbook*).
 2. Press **`Alt + F11`** to open the VBA Editor.
-3. Click **File → Import File...** and import all 14 `.bas` files inside `evidenceFlow\vba\`:
+3. Click **File → Import File...** and import all 15 `.bas` files inside `evidenceFlow\vba\`:
    - `modGlobals.bas`
    - `modAuth.bas`
    - `modClipboard.bas`
+   - `modHotkeyCapture.bas`
    - `modCreatorMark.bas`
    - `modEvidenceCreator.bas`
    - `modEvidenceResult.bas`
