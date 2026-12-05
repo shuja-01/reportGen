@@ -1,0 +1,27 @@
+Option Explicit
+
+Private Sub Workbook_Open()
+    EnsureEvidenceFlowCreatorMark
+End Sub
+
+Private Sub Workbook_BeforeClose(Cancel As Boolean)
+    Dim UserChoice As VbMsgBoxResult
+
+    If Not gEvidenceSessionActive Then
+        Exit Sub
+    End If
+
+    UserChoice = MsgBox( _
+        "An evidence session is still active." & vbCrLf & vbCrLf & _
+        "The evidence document will be saved and the session will be closed." & vbCrLf & vbCrLf & _
+        "Do you want to close Excel?", _
+        vbYesNo + vbExclamation, _
+        "Active Evidence Session")
+
+    If UserChoice = vbNo Then
+        Cancel = True
+        Exit Sub
+    End If
+
+    CleanupEvidenceSession
+End Sub

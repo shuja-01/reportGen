@@ -1,0 +1,228 @@
+Option Explicit
+
+Private Sub UserForm_Initialize()
+    Me.txtManualUsername.Value = ""
+    Me.txtManualPassword.Value = ""
+    Me.txtManualIssueKey.Value = ""
+    Me.txtManualExecutionId.Value = ""
+    Me.txtManualScreenshotNote.Value = ""
+    Me.txtManualExecutionComment.Value = ""
+
+    Me.txtManualUsername.Enabled = True
+    Me.txtManualPassword.Enabled = True
+    Me.txtManualIssueKey.Enabled = True
+    Me.txtManualExecutionId.Enabled = False
+    Me.txtManualScreenshotNote.Enabled = False
+    Me.txtManualExecutionComment.Enabled = False
+
+    Me.btnFetchManualExecutionId.Enabled = True
+    Me.btnStartManualExecution.Enabled = False
+    Me.btnUploadClipboardNow.Enabled = False
+    Me.btnStopManualExecution.Enabled = False
+    Me.btnCloseManualExecution.Enabled = True
+
+    Me.lblManualScreenshotCount.Caption = "Screenshots uploaded: 0"
+    Me.lblManualExecutionStatus.Caption = "No active execution. Enter credentials and Jira Issue Key."
+    Me.lblManualMonitorStatus.Caption = "Screenshot monitoring: OFF"
+End Sub
+
+Private Sub btnFetchManualExecutionId_Click()
+    On Error GoTo FetchError
+
+    Dim JiraUrl As String
+    Dim Username As String
+    Dim Password As String
+    Dim IssueKey As String
+    Dim IssueId As String
+    Dim ExecutionId As String
+
+    JiraUrl = GetConfiguredJiraUrl()
+    If JiraUrl = "" Or (LCase$(Left$(JiraUrl, 7)) <> "http://" And LCase$(Left$(JiraUrl, 8)) <> "https://") Then
+        MsgBox "Enter a valid Jira URL in Config!B1 first.", vbExclamation, "EvidenceFlow"
+        Exit Sub
+    End If
+
+    Username = Trim$(Me.txtManualUsername.Value)
+    Password = Me.txtManualPassword.Value
+    IssueKey = UCase$(Trim$(Me.txtManualIssueKey.Value))
+
+    If Username = "" Then
+        MsgBox "Please enter the Jira username.", vbExclamation, "EvidenceFlow"
+        Me.txtManualUsername.SetFocus
+        Exit Sub
+    End If
+    If Password = "" Then
+        MsgBox "Please enter the Jira password.", vbExclamation, "EvidenceFlow"
+        Me.txtManualPassword.SetFocus
+        Exit Sub
+    End If
+    If IssueKey = "" Or InStr(1, IssueKey, "-") = 0 Then
+        MsgBox "Please enter a valid Jira issue key (e.g. TMRW-12345).", vbExclamation, "EvidenceFlow"
+        Me.txtManualIssueKey.SetFocus
+        Exit Sub
+    End If
+
+    Me.txtManualIssueKey.Value = IssueKey
+    Me.btnFetchManualExecutionId.Enabled = False
+    Me.btnStartManualExecution.Enabled = False
+    Me.lblManualExecutionStatus.Caption = "Getting Jira Issue ID..."
+    DoEvents
+
+    IssueId = GetManualIssueId(JiraUrl, Username, Password, IssueKey)
+    If IssueId = "RATE_LIMIT" Or IssueId = "" Then
+        Me.lblManualExecutionStatus.Caption = "Issue lookup failed (" & IssueId & ")."
+        Me.btnFetchManualExecutionId.Enabled = True
+        MsgBox "Jira issue could not be retrieved for " & IssueKey, vbCritical, "EvidenceFlow"
+        Exit Sub
+    End If
+
+    Me.lblManualExecutionStatus.Caption = "Getting Zephyr Execution ID..."
+    DoEvents
+
+    ExecutionId = GetManualExecutionId(JiraUrl, Username, Password, IssueId)
+    If ExecutionId = "RATE_LIMIT" Or ExecutionId = "" Then
+        Me.lblManualExecutionStatus.Caption = "Execution ID could not be retrieved."
+        Me.btnFetchManualExecutionId.Enabled = True
+        MsgBox "No Zephyr execution ID was returned for " & IssueKey, vbCritical, "EvidenceFlow"
+        Exit Sub
+    End If
+
+    gManualJiraUrl = JiraUrl
+    gManualUsername = Username
+    gManualPassword = Password
+    gManualIssueKey = IssueKey
+    gManualIssueId = IssueId
+    gManualExecutionId = ExecutionId
+
+    Me.txtManualExecutionId.Value = ExecutionId
+    Me.btnFetchManualExecutionId.Enabled = True
+    Me.btnStartManualExecution.Enabled = True
+    Me.lblManualExecutionStatus.Caption = "Execution ID retrieved: " & ExecutionId
+    MsgBox "Execution ID retrieved successfully: " & ExecutionId, vbInformation, "EvidenceFlow"
+    Exit Sub
+
+FetchError:
+    Me.btnFetchManualExecutionId.Enabled = True
+    MsgBox "Error fetching Execution ID: " & Err.Description, vbCritical, "EvidenceFlow"
+End Sub
+
+Private Sub btnStartManualExecution_Click()
+    If Trim$(Me.txtManualExecutionId.Value) = "" Then
+        MsgBox "Fetch Execution ID before starting.", vbExclamation, "EvidenceFlow"
+        Exit Sub
+    End If
+
+    If Not StartManualExecutionSession() Then Exit Sub
+
+    Me.txtManualUsername.Enabled = False
+    Me.txtManualPassword.Enabled = False
+    Me.txtManualIssueKey.Enabled = False
+    Me.btnFetchManualExecutionId.Enabled = False
+    Me.btnStartManualExecution.Enabled = False
+    Me.btnUploadClipboardNow.Enabled = True
+    Me.btnStopManualExecution.Enabled = True
+    Me.txtManualScreenshotNote.Enabled = True
+    Me.txtManualExecutionComment.Enabled = True
+
+    Me.lblManualScreenshotCount.Caption = "Screenshots uploaded: 0"
+    Me.lblManualExecutionStatus.Caption = "Manual execution active for " & gManualIssueKey
+    Me.lblManualMonitorStatus.Caption = "Screenshot mode: Manual Clipboard Upload"
+End Sub
+
+Private Sub btnUploadClipboardNow_Click()
+    If Not gManualExecutionActive Then
+        MsgBox "Start the manual execution session first.", vbExclamation, "EvidenceFlow"
+        Exit Sub
+    End If
+
+    Me.btnUploadClipboardNow.Enabled = False
+    Me.lblManualExecutionStatus.Caption = "Uploading clipboard screenshot..."
+    DoEvents
+
+    If CaptureAndUploadManualScreenshot(Me.txtManualScreenshotNote.Value) Then
+        Me.txtManualScreenshotNote.Value = ""
+        Me.lblManualScreenshotCount.Caption = "Screenshots uploaded: " & gManualScreenshotCount
+        Me.lblManualExecutionStatus.Caption = "Screenshot #" & gManualScreenshotCount & " uploaded."
+    Else
+        Me.lblManualExecutionStatus.Caption = "Screenshot was not uploaded."
+    End If
+
+    Me.btnUploadClipboardNow.Enabled = True
+End Sub
+
+Private Sub btnStopManualExecution_Click()
+    Dim ExecutionComment As String
+    Dim StatusChoice As VbMsgBoxResult
+    Dim WordChoice As VbMsgBoxResult
+    Dim SelectedFolder As String
+    Dim CreatedDocumentPath As String
+
+    If Not gManualExecutionActive Then
+        MsgBox "No manual execution session is active.", vbExclamation, "EvidenceFlow"
+        Exit Sub
+    End If
+
+    ExecutionComment = Trim$(Me.txtManualExecutionComment.Value)
+    StatusChoice = MsgBox( _
+        "Update the Zephyr execution status?" & vbCrLf & vbCrLf & _
+        "YES    = Mark as PASS" & vbCrLf & _
+        "NO     = Mark as FAIL" & vbCrLf & _
+        "CANCEL = Leave status unchanged", _
+        vbYesNoCancel + vbQuestion, "EvidenceFlow")
+
+    If StatusChoice = vbYes Then
+        UpdateManualExecutionStatus 1, ExecutionComment
+    ElseIf StatusChoice = vbNo Then
+        UpdateManualExecutionStatus 2, ExecutionComment
+    End If
+
+    StopManualExecutionSession
+
+    If gManualScreenshotCount > 0 Then
+        WordChoice = MsgBox( _
+            "Manual execution stopped (" & gManualScreenshotCount & " screenshot(s) uploaded)." & vbCrLf & vbCrLf & _
+            "Do you want to create a Word (.docx) evidence document from these screenshots?", _
+            vbYesNo + vbQuestion, "EvidenceFlow")
+
+        If WordChoice = vbYes Then
+            SelectedFolder = PickFolderDialog("Select Folder for Word Evidence Document", "")
+            If SelectedFolder <> "" Then
+                Me.lblManualExecutionStatus.Caption = "Creating Word evidence document..."
+                DoEvents
+                CreatedDocumentPath = CreateManualSessionWordDocument(SelectedFolder)
+                If CreatedDocumentPath <> "" Then
+                    MsgBox "Word evidence document created:" & vbCrLf & CreatedDocumentPath, vbInformation, "EvidenceFlow"
+                End If
+            End If
+        End If
+    End If
+
+    ' Reset form for next test case
+    Me.txtManualUsername.Enabled = True
+    Me.txtManualPassword.Enabled = True
+    Me.txtManualIssueKey.Enabled = True
+    Me.txtManualExecutionId.Value = ""
+    Me.txtManualScreenshotNote.Enabled = False
+    Me.txtManualExecutionComment.Enabled = False
+    Me.btnFetchManualExecutionId.Enabled = True
+    Me.btnStartManualExecution.Enabled = False
+    Me.btnUploadClipboardNow.Enabled = False
+    Me.btnStopManualExecution.Enabled = False
+    Me.lblManualExecutionStatus.Caption = "Manual execution completed."
+    Me.lblManualMonitorStatus.Caption = "Screenshot monitoring: OFF"
+End Sub
+
+Private Sub btnCloseManualExecution_Click()
+    If gManualExecutionActive Then
+        MsgBox "A manual execution session is active. Click Stop Execution before closing.", vbExclamation, "EvidenceFlow"
+        Exit Sub
+    End If
+    Unload Me
+End Sub
+
+Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
+    If gManualExecutionActive Then
+        Cancel = True
+        MsgBox "A manual execution session is active. Click Stop Execution before closing.", vbExclamation, "EvidenceFlow"
+    End If
+End Sub

@@ -1,0 +1,86 @@
+Option Explicit
+
+Private Sub UserForm_Initialize()
+    Me.txtCreatorRootFolder.Text = Trim$(CStr(ThisWorkbook.Worksheets(SHEET_CONFIG).Range("B3").Value))
+    Me.txtCreatorIssueKey.Text = ""
+    Me.txtScreenshotNote.Text = ""
+    Me.btnStartEvidenceSession.Enabled = True
+    Me.btnAddScreenshot.Enabled = False
+    Me.btnStopEvidenceSession.Enabled = False
+    Me.lblCreatorStatus.Caption = "No active evidence session."
+End Sub
+
+Private Sub btnBrowseCreatorFolder_Click()
+    Dim FolderPicker As FileDialog
+    Dim SelectedFolder As String
+
+    Set FolderPicker = Application.FileDialog(msoFileDialogFolderPicker)
+    With FolderPicker
+        .Title = "Select Root Evidence Folder"
+        .AllowMultiSelect = False
+        If Trim$(Me.txtCreatorRootFolder.Text) <> "" Then
+            .InitialFileName = Trim$(Me.txtCreatorRootFolder.Text)
+        End If
+        If .Show <> -1 Then Exit Sub
+        SelectedFolder = .SelectedItems(1)
+    End With
+
+    Me.txtCreatorRootFolder.Text = SelectedFolder
+    Me.lblCreatorStatus.Caption = "Root folder selected: " & SelectedFolder
+End Sub
+
+Private Sub btnStartEvidenceSession_Click()
+    If StartEvidenceSession(Me.txtCreatorRootFolder.Text, Me.txtCreatorIssueKey.Text) Then
+        Me.txtCreatorRootFolder.Enabled = False
+        Me.btnBrowseCreatorFolder.Enabled = False
+        Me.txtCreatorIssueKey.Enabled = False
+        Me.btnStartEvidenceSession.Enabled = False
+        Me.btnAddScreenshot.Enabled = True
+        Me.btnStopEvidenceSession.Enabled = True
+        Me.lblCreatorStatus.Caption = "Active: " & gEvidenceIssueKey & " | Screenshots: 0"
+    End If
+End Sub
+
+Private Sub btnAddScreenshot_Click()
+    If AddScreenshotToSession(Me.txtScreenshotNote.Text) Then
+        Me.txtScreenshotNote.Text = ""
+        Me.lblCreatorStatus.Caption = "Active: " & gEvidenceIssueKey & " | Screenshots added: " & gEvidenceScreenshotCount
+    End If
+End Sub
+
+Private Sub btnStopEvidenceSession_Click()
+    Dim savedPath As String
+    Dim totalShots As Long
+    savedPath = gEvidenceDocumentPath
+    totalShots = gEvidenceScreenshotCount
+
+    If StopEvidenceSession() Then
+        Me.txtCreatorRootFolder.Enabled = True
+        Me.btnBrowseCreatorFolder.Enabled = True
+        Me.txtCreatorIssueKey.Enabled = True
+        Me.btnStartEvidenceSession.Enabled = True
+        Me.btnAddScreenshot.Enabled = False
+        Me.btnStopEvidenceSession.Enabled = False
+        Me.lblCreatorStatus.Caption = "Session completed. Saved " & totalShots & " screenshot(s)."
+        MsgBox "Evidence document saved!" & vbCrLf & vbCrLf & _
+               "Screenshots: " & totalShots & vbCrLf & _
+               "Path: " & savedPath, vbInformation, "Evidence Creator"
+    End If
+End Sub
+
+Private Sub btnCloseEvidenceCreator_Click()
+    If gEvidenceSessionActive Then
+        MsgBox "An evidence session is still active." & vbCrLf & _
+               "Click Stop Session before closing the form.", vbExclamation, "Evidence Creator"
+        Exit Sub
+    End If
+    Unload Me
+End Sub
+
+Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
+    If gEvidenceSessionActive Then
+        Cancel = True
+        MsgBox "An evidence session is still active." & vbCrLf & _
+               "Click Stop Session before closing the form.", vbExclamation, "Evidence Creator"
+    End If
+End Sub
