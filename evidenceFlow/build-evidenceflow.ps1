@@ -51,6 +51,10 @@ try {
         "modZephyr.bas",
         "modNormalize.bas",
         "modUpload.bas",
+        "modAiConfig.bas",
+        "modTestSteps.bas",
+        "modAiReview.bas",
+        "modAiSheet.bas",
         "modSheetActions.bas",
         "modGuideSheet.bas",
         "modWorkbookSetup.bas"

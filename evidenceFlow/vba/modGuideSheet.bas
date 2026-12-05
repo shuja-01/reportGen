@@ -86,8 +86,9 @@ Public Sub BuildHowToUseGuideInternal(ByVal showDoneMsg As Boolean)
         Array("Config", "Global Settings", "B1 = Jira Base URL (no trailing slash), B2 = Max File Size MB (default 2), B3 = Default Root Folder, B4 = API Pacing, B5 = 1-Key Capture Hotkey (default F8).", "Set Config!B1 to your corporate Jira URL before running any Zephyr/Jira action."), _
         Array("EvidenceUpload", "Bulk Upload Working Table", "Row 2+: Col A=Jira Issue Key, B=Folder Path, C=Execution ID, D=Upload Status, E=Status Details, F=Execution Result (PASS/FAIL/NO CHANGE), G=Execution Comment.", "Load issue folders, optionally fill Col F & G, then normalize, fetch Execution IDs, and upload."), _
         Array("EvidenceCreator", "Word Evidence Console", "Live screenshot-to-Word capture controls (also available as floating UserForm when auto-built).", "Enter Root Folder & Jira Issue Key, Start Session, capture clipboard screenshots, Stop Session."), _
-        Array("ManualExecution", "Live Execution Console", "Live screenshot-to-Zephyr upload controls + PASS/FAIL update + end-of-test Word doc builder.", "Login, Fetch Execution ID, Start Execution, upload screenshots live, Stop & generate Word doc."), _
-        Array("HowToUse", "User Guide (This Tab)", "Full explanation of all sheets, folder layout conventions, and the 3 workflows.", "Read-only reference.") _
+        Array("ManualExecution", "Live Execution Console", "Live screenshot-to-Zephyr upload controls + PASS/FAIL update + end-of-test Word doc builder + optional AI review.", "Login, Fetch Execution ID, Start Execution, upload screenshots via [F8], Stop & generate Word doc / AI review."), _
+        Array("AIAnalysis", "AI Screenshot Relevance Dashboard", "Live KPIs (% Relevant, Avg Score, counts) + per-screenshot rows showing Jira Key, Steps count, Verdict (RELEVANT/PARTIAL/NOT RELEVANT), Matched Step(s), Reason, and Gaps.", "Set AI API Key (masked), or click 'Run Batch AI Review' to audit all EvidenceUpload folders anytime."), _
+        Array("HowToUse", "User Guide (This Tab)", "Full explanation of all sheets, folder layout conventions, 1-key capture, and AI review.", "Read-only reference.") _
     )
     r = WriteTblRows(ws, r, sheetRows)
 
@@ -108,9 +109,13 @@ Public Sub BuildHowToUseGuideInternal(ByVal showDoneMsg As Boolean)
               "Saves temporary PNG + note TXT files in %TEMP%\EvidenceFlowManualExecution\ and uploads live to Zephyr.", _
               "1-Key [F8] works even when Excel is minimized! At Stop Execution, choose YES to build a Word .docx."), _
         Array("Bulk Evidence Uploader", _
-              "1) Enter Root Folder -> 2) Load Jira Issues & Folder Paths -> 3) Normalize Evidence (>2MB .docx -> PDF / 2-page split PDFs) -> 4) Get Execution IDs -> 5) Upload Evidence.", _
+              "1) Enter Root Folder -> 2) Load Jira Issues & Folder Paths -> 3) Normalize Evidence (>2MB Word & Text) -> 4) Get Execution IDs -> 5) Upload Evidence.", _
               "Expects one subfolder per Jira Issue Key inside Root Folder (e.g. C:\Evidences\TMRW-12345\...).", _
-              "Already SUCCESS rows and already loaded Execution IDs are skipped automatically on re-runs.") _
+              "Already SUCCESS rows and already loaded Execution IDs are skipped automatically on re-runs."), _
+        Array("AI Relevance Analysis", _
+              "1) Set Config!B6=Yes, B7=AI URL, B8=Model -> 2) Click 'Set AI API Key (Masked)' on AIAnalysis -> 3) Auto-runs on Stop Execution / Bulk Upload OR click 'Run Batch AI Review'.", _
+              "Fetches Jira Summary/Scenario + Zephyr Test Steps once per ticket (cached) and sends each image to your internal Vision LLM.", _
+              "AI review is non-blocking: Jira uploads never fail if AI times out. API key stays in RAM only.") _
     )
     r = WriteTblRows(ws, r, wfRows)
 

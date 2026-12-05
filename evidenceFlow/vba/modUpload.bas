@@ -133,16 +133,21 @@ Public Sub BulkUploadEvidence()
     Dim ExecutionResultValue As String
     Dim ExecutionCommentValue As String
     Dim ExecutionUpdateMessage As String
+    Dim CurrentIssueKey As String
+    Dim AutoAiOn As Boolean
 
     Set ws = ThisWorkbook.Worksheets(SHEET_UPLOAD)
     LastRow = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
     MaxMB = GetConfiguredMaxFileMb()
+    AutoAiOn = IsAiAutoReviewEnabled()
+    If AutoAiOn Then EnsureAiReady True
 
     For CurrentRow = 2 To LastRow
         If UCase$(Trim$(CStr(ws.Cells(CurrentRow, 4).Value))) = "SUCCESS" Then
             GoTo NextRow
         End If
 
+        CurrentIssueKey = Trim$(CStr(ws.Cells(CurrentRow, 1).Value))
         ExecutionId = Trim$(CStr(ws.Cells(CurrentRow, 3).Value))
         FolderPath = Trim$(CStr(ws.Cells(CurrentRow, 2).Value))
         ExecutionResultValue = Trim$(CStr(ws.Cells(CurrentRow, 6).Value))
@@ -239,6 +244,13 @@ Public Sub BulkUploadEvidence()
             ResultText = UploadEvidenceFile(ExecutionId, FullFilePath)
             If InStr(1, ResultText, "HTTP 200", vbTextCompare) > 0 Or InStr(1, ResultText, "HTTP 201", vbTextCompare) > 0 Then
                 UploadCount = UploadCount + 1
+                ' Non-blocking AI Relevance Review for uploaded screenshot images
+                If AutoAiOn And IsReviewableImageFile(FullFilePath) Then
+                    On Error Resume Next
+                    ReviewSingleUploadedImage "BulkUpload", GetConfiguredJiraUrl(), sUsernameInput, sPasswordInput, _
+                                              CurrentIssueKey, "", FullFilePath, ""
+                    On Error GoTo UploadError
+                End If
             Else
                 SkipCount = SkipCount + 1
             End If

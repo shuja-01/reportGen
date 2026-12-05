@@ -16,8 +16,12 @@ An all-in-one Excel VBA toolkit helping QA testers capture screenshots live whil
    - On **Stop Execution**, optionally mark Zephyr Execution as **PASS** / **FAIL** (with comment) and compile all captured session screenshots + notes into one consolidated **Word (`.docx`) evidence document**.
 3. **Bulk Evidence Uploader** (`modUpload.bas`, `modNormalize.bas`, `modZephyr.bas`, `modEvidenceResult.bas` + `frmCredentials` / `EvidenceUpload` tab)
    - Loads all Jira Issue subfolders from your Root Folder into `EvidenceUpload`.
-   - Normalizes oversized `.docx` files (`> 2 MB`) into PDF or 2-page PDF split parts.
-   - Fetches Zephyr Execution IDs, uploads all files per issue folder (skipping original `.docx` when normalized PDF exists and skipping already `SUCCESS` rows), and updates Execution Result (`PASS`, `FAIL`, `NO CHANGE`) + Execution Comment.
+   - Normalizes oversized `.doc`/`.docx` files (`> 2 MB`) into PDF/2-page split PDFs and splits oversized text files (`.txt`, `.log`, `.csv`, `.json`, `.xml`, `.sql`) into `_part_*` files.
+   - Fetches Zephyr Execution IDs, uploads all files per issue folder, and updates Execution Result (`PASS`, `FAIL`, `NO CHANGE`) + Execution Comment.
+4. **AI Screenshot Relevance Analysis** (`modAiConfig.bas`, `modTestSteps.bas`, `modAiReview.bas`, `modAiSheet.bas` + `AIAnalysis` tab)
+   - Fetches each test case's Jira Summary/Scenario and **Zephyr Test Steps** (`GET /rest/zapi/latest/teststep/{issueId}`, cached once per ticket).
+   - Sends uploaded screenshots to your internal corporate OpenAI-compatible Vision LLM (`/chat/completions`, e.g. `llama4`), keeping the AI API key in RAM only via masked Windows Security prompt.
+   - Logs per-screenshot verdicts (`RELEVANT`, `PARTIALLY RELEVANT`, `NOT RELEVANT`), relevance score (`0–100%`), matched step numbers, AI reason, and missing gaps into the **`AIAnalysis`** sheet with live KPI summary counters.
 
 ---
 
@@ -34,7 +38,7 @@ An all-in-one Excel VBA toolkit helping QA testers capture screenshots live whil
 Zero `.frm`/`.frx` import errors! Every `.bas` module compiles cleanly on its own and provides built-in worksheet consoles (`EvidenceCreator`, `ManualExecution`, `EvidenceUpload`) + native masked Windows Security password prompts:
 1. Open Excel → **Blank Workbook** → Save As **`EvidenceFlow.xlsm`** (*Excel Macro-Enabled Workbook*).
 2. Press **`Alt + F11`** to open the VBA Editor.
-3. Click **File → Import File...** and import all 15 `.bas` files inside `evidenceFlow\vba\`:
+3. Click **File → Import File...** and import all 19 `.bas` files inside `evidenceFlow\vba\`:
    - `modGlobals.bas`
    - `modAuth.bas`
    - `modClipboard.bas`
@@ -47,6 +51,10 @@ Zero `.frm`/`.frx` import errors! Every `.bas` module compiles cleanly on its ow
    - `modZephyr.bas`
    - `modNormalize.bas`
    - `modUpload.bas`
+   - `modAiConfig.bas`
+   - `modTestSteps.bas`
+   - `modAiReview.bas`
+   - `modAiSheet.bas`
    - `modSheetActions.bas`
    - `modGuideSheet.bas`
    - `modWorkbookSetup.bas`

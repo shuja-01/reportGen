@@ -226,6 +226,15 @@ Public Sub Sheet_StopManualExecution()
                 End If
             End If
         End If
+
+        ' Optional / Auto AI Relevance Analysis against Jira Test Steps
+        If IsAiAutoReviewEnabled() Then
+            ReviewManualSessionScreenshots
+        ElseIf IsAiReviewEnabled() Then
+            If MsgBox("Run AI Screenshot Relevance Review against Jira Test Steps now?", vbYesNo + vbQuestion, "EvidenceFlow AI") = vbYes Then
+                ReviewManualSessionScreenshots
+            End If
+        End If
     End If
 End Sub
 

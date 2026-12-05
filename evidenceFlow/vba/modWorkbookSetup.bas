@@ -27,6 +27,7 @@ Public Sub InitializeEvidenceFlowWorkbook()
     BuildEvidenceUploadSheet wsUpload
     BuildEvidenceCreatorSheet wsCreator
     BuildManualExecutionSheet wsManual
+    BuildAiAnalysisSheetInternal False
     BuildHowToUseGuideInternal False
     EnsureEvidenceFlowCreatorMark
 
@@ -73,9 +74,10 @@ Private Sub BuildStartSheet(ByVal ws As Worksheet)
 
     Dim cards As Variant
     cards = Array( _
-        Array("1. Evidence Creator", "Create Word (.docx) evidence live while testing", "Capture clipboard screenshots + notes into <RootFolder>\<JiraKey>\*.docx", "Local Word .docx in Jira subfolder", ""), _
-        Array("2. Manual Test Execution", "Live screenshot upload to Zephyr + optional Word doc", "Upload screenshots directly to a Jira Execution while running a test, then update PASS/FAIL & export Word doc", "Live Zephyr attachments + optional .docx", ""), _
-        Array("3. Bulk Evidence Uploader", "Upload folder-based evidences in bulk to Zephyr", "Load Jira issue folders, normalize >2MB .docx to PDF/split PDFs, fetch Execution IDs, upload & update results", "Bulk Zephyr attachments + PASS/FAIL update", "") _
+        Array("1. Evidence Creator", "Create Word (.docx) evidence live while testing", "Capture screenshots via 1-key [F8] or clipboard into <RootFolder>\<JiraKey>\*.docx", "Local Word .docx in Jira subfolder", ""), _
+        Array("2. Manual Test Execution", "Live screenshot upload to Zephyr + optional Word doc", "Snap & upload screenshots live via [F8], update PASS/FAIL, export Word doc & run AI Review", "Live Zephyr attachments + .docx + AI Review", ""), _
+        Array("3. Bulk Evidence Uploader", "Upload folder-based evidences in bulk to Zephyr", "Load Jira issue folders, normalize >2MB Word/Text files, fetch Execution IDs, upload & update results", "Bulk Zephyr attachments + PASS/FAIL update", ""), _
+        Array("4. AI Relevance Analysis", "Audit uploaded screenshots against Jira Test Steps", "Fetches Jira Test Case + Zephyr Test Steps and uses internal Vision AI to score screenshot relevance", "AIAnalysis tab with KPIs & matched steps", "") _
     )
 
     Dim i As Long
@@ -91,7 +93,7 @@ Private Sub BuildStartSheet(ByVal ws As Worksheet)
         ws.Range(ws.Cells(r, 1), ws.Cells(r, 5)).VerticalAlignment = xlCenter
         ws.Rows(r).RowHeight = 36
     Next i
-    ApplyBorders ws.Range("A4:E7")
+    ApplyBorders ws.Range("A4:E8")
 
     ws.Columns("A").ColumnWidth = 26
     ws.Columns("B").ColumnWidth = 34
@@ -102,9 +104,10 @@ Private Sub BuildStartSheet(ByVal ws As Worksheet)
     AddBtn ws, "btnLaunchCreator", "Open Evidence Creator", "LaunchEvidenceCreator", ws.Range("E5").Left + 6, ws.Range("E5").Top + 4, 155, 28, RGB(3, 105, 161)
     AddBtn ws, "btnLaunchManual", "Open Manual Execution", "LaunchManualExecution", ws.Range("E6").Left + 6, ws.Range("E6").Top + 4, 155, 28, RGB(15, 118, 110)
     AddBtn ws, "btnLaunchBulk", "Open Bulk Uploader", "LaunchEvidenceUploader", ws.Range("E7").Left + 6, ws.Range("E7").Top + 4, 155, 28, RGB(22, 128, 60)
+    AddBtn ws, "btnLaunchAi", "Open AI Analysis", "EF_OpenAiAnalysisSheet", ws.Range("E8").Left + 6, ws.Range("E8").Top + 4, 155, 28, RGB(126, 34, 206)
 
     Dim bTop As Double
-    bTop = ws.Range("A9").Top
+    bTop = ws.Range("A10").Top
     AddBtn ws, "btnOpenGuide", "How to Use Guide", "EF_OpenHowToUseGuide", 12, bTop, 160, 28, RGB(79, 70, 229)
     AddBtn ws, "btnOpenConfig", "Configure Jira URL", "EF_GoToConfigSheet", 184, bTop, 160, 28, RGB(71, 85, 105)
     AddBtn ws, "btnCreatorMark", "Version Info", "CreatorMarkButton", 356, bTop, 130, 28, RGB(120, 120, 120)
@@ -133,17 +136,43 @@ Private Sub BuildConfigSheet(ByVal ws As Worksheet)
     ws.Range("B5").Value = "F8"
     ws.Range("C5").Value = "Press this 1 key anywhere during a session to capture & auto-add/upload. Recommended: F8, F9, or INSERT (avoid F10 - Windows Menu key)."
 
-    ws.Range("A1:A5").Font.Bold = True
-    ws.Range("A1:A5").Interior.Color = RGB(217, 225, 242)
-    ws.Range("B1:B5").Interior.Color = RGB(255, 253, 231)
-    ws.Range("C1:C5").Font.Color = RGB(80, 90, 110)
-    ApplyBorders ws.Range("A1:C5")
+    ws.Range("A6").Value = "AI Review Enabled?"
+    ws.Range("B6").Value = "No"
+    ws.Range("C6").Value = "Yes = enable AI Screenshot Relevance Analysis against Jira Test Steps (uses your internal corporate LLM)."
+
+    ws.Range("A7").Value = "AI Base URL"
+    ws.Range("B7").Value = "https://llm.your-company.com"
+    ws.Range("C7").Value = "Internal OpenAI-compatible LLM Base URL (auto-appends /chat/completions if omitted)."
+
+    ws.Range("A8").Value = "AI Vision Model Name"
+    ws.Range("B8").Value = "llama4"
+    ws.Range("C8").Value = "Multimodal / Vision-capable model name on your internal LLM gateway (e.g. llama4)."
+
+    ws.Range("A9").Value = "AI Auth Header Name"
+    ws.Range("B9").Value = "Authorization"
+    ws.Range("C9").Value = "HTTP header for AI API Key (default: Authorization). Enter API Key via masked prompt on AIAnalysis tab."
+
+    ws.Range("A10").Value = "AI Auth Scheme"
+    ws.Range("B10").Value = "Bearer"
+    ws.Range("C10").Value = "Auth scheme prefix before API key (default: Bearer; leave blank if gateway expects raw key)."
+
+    ws.Range("A11").Value = "AI Auto-Review on Upload?"
+    ws.Range("B11").Value = "Yes"
+    ws.Range("C11").Value = "Yes = auto-analyze screenshots on Stop Execution & Bulk Upload; No = run manually via AIAnalysis tab."
+
+    ws.Range("A1:A11").Font.Bold = True
+    ws.Range("A1:A11").Interior.Color = RGB(217, 225, 242)
+    ws.Range("B1:B11").Interior.Color = RGB(255, 253, 231)
+    ws.Range("C1:C11").Font.Color = RGB(80, 90, 110)
+    ApplyBorders ws.Range("A1:C11")
     AddListValidation ws.Range("B5"), "F8,F9,F7,F6,F4,INSERT,SCROLLLOCK,PAUSE"
+    AddListValidation ws.Range("B6"), "Yes,No"
+    AddListValidation ws.Range("B11"), "Yes,No"
 
     ws.Columns("A").ColumnWidth = 28
     ws.Columns("B").ColumnWidth = 48
-    ws.Columns("C").ColumnWidth = 68
-    ws.Rows("1:5").RowHeight = 22
+    ws.Columns("C").ColumnWidth = 74
+    ws.Rows("1:11").RowHeight = 22
 End Sub
 
 Private Sub BuildEvidenceUploadSheet(ByVal ws As Worksheet)

@@ -195,6 +195,14 @@ Private Sub btnStopManualExecution_Click()
                 End If
             End If
         End If
+
+        If IsAiAutoReviewEnabled() Then
+            ReviewManualSessionScreenshots
+        ElseIf IsAiReviewEnabled() Then
+            If MsgBox("Run AI Screenshot Relevance Review against Jira Test Steps now?", vbYesNo + vbQuestion, "EvidenceFlow AI") = vbYes Then
+                ReviewManualSessionScreenshots
+            End If
+        End If
     End If
 
     ' Reset form for next test case
