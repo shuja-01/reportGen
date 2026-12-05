@@ -89,6 +89,7 @@ Public Function AnalyzeScreenshotWithAi( _
               "]}]}"
 
     Set http = CreateObject("WinHttp.WinHttpRequest.5.1")
+    ConfigureAiWinHttp http
     http.SetTimeouts 15000, 20000, 90000, 90000
     http.Open "POST", endpointUrl, False
     http.setRequestHeader "Accept", "application/json"

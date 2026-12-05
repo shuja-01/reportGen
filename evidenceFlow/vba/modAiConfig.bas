@@ -19,6 +19,9 @@ Private Const ADMIN_AI_API_KEY As String = "PASTE_YOUR_INTERNAL_LLM_API_KEY_HERE
 Private Const ADMIN_AI_AUTH_HEADER As String = "Authorization"
 Private Const ADMIN_AI_AUTH_SCHEME As String = "Bearer"
 Private Const ADMIN_AI_AUTO_REVIEW As Boolean = True
+' Set True if your internal corporate LLM uses a private CA cert (e.g. internal-ca.pem)
+' not installed in Windows Trusted Root store. Set False if installed in certmgr.msc.
+Private Const ADMIN_AI_TRUST_INTERNAL_CA As Boolean = True
 
 ' Optional Config worksheet cells (fallback / toggle if admin leaves defaults)
 Public Const CFG_AI_ENABLED As String = "B6"       ' Yes / No (optional override)
@@ -146,6 +149,17 @@ Public Function EnsureAiReady(Optional ByVal showMessageOnFail As Boolean = True
     EnsureAiReady = True
 End Function
 
+Public Sub ConfigureAiWinHttp(ByVal http As Object)
+    On Error Resume Next
+    ' WinHttpRequestOption_SecureProtocols (9) = TLS 1.2 (2048)
+    http.Option(9) = 2048
+    ' WinHttpRequestOption_SslErrorIgnoreFlags (4) = 13056 (&H3300) for internal corporate CA
+    If ADMIN_AI_TRUST_INTERNAL_CA Then
+        http.Option(4) = 13056
+    End If
+    On Error GoTo 0
+End Sub
+
 ' -----------------------------------------------------------------------------
 ' Quick 1-Click AI Gateway Connectivity Check (for Admin Verification)
 ' -----------------------------------------------------------------------------
@@ -176,6 +190,7 @@ Public Sub TestAiConnection()
     DoEvents
 
     Set http = CreateObject("WinHttp.WinHttpRequest.5.1")
+    ConfigureAiWinHttp http
     http.SetTimeouts 15000, 15000, 45000, 45000
     http.Open "POST", endpointUrl, False
     http.setRequestHeader "Accept", "application/json"
