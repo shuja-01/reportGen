@@ -327,9 +327,12 @@ Public Function StopManualExecutionSession() As Boolean
         Exit Function
     End If
 
+    ' Stop hotkey timer first and flush any queued 1-key screenshots before ending
+    If Not gEvidenceSessionActive Then StopGlobalHotkeyMonitor
+    ProcessQueuedCaptures
+
     gManualClipboardMonitoring = False
     gManualExecutionActive = False
-    If Not gEvidenceSessionActive Then StopGlobalHotkeyMonitor
     Application.StatusBar = False
     StopManualExecutionSession = True
     Exit Function

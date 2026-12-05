@@ -131,7 +131,7 @@ Private Sub BuildConfigSheet(ByVal ws As Worksheet)
 
     ws.Range("A5").Value = "1-Key Capture Hotkey"
     ws.Range("B5").Value = "F8"
-    ws.Range("C5").Value = "Press this 1 key anywhere (even outside Excel) during a session to capture full screen & auto-add/upload (F8, F9, F7, F6, INSERT, SCROLLLOCK)."
+    ws.Range("C5").Value = "Press this 1 key anywhere during a session to capture & auto-add/upload. Recommended: F8, F9, or INSERT (avoid F10 - Windows Menu key)."
 
     ws.Range("A1:A5").Font.Bold = True
     ws.Range("A1:A5").Interior.Color = RGB(217, 225, 242)

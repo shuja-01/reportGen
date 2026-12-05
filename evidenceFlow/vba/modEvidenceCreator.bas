@@ -235,6 +235,10 @@ Public Function StopEvidenceSession() As Boolean
         Exit Function
     End If
 
+    ' Stop hotkey timer first and flush any queued 1-key screenshots before saving
+    If Not gManualExecutionActive Then StopGlobalHotkeyMonitor
+    ProcessQueuedCaptures
+
     Set endRange = gEvidenceWordDoc.Content
     endRange.Collapse 0
     endRange.InsertAfter vbCrLf & String$(60, "-") & vbCrLf

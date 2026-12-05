@@ -44,14 +44,19 @@ End Sub
 Public Sub Sheet_StartEvidenceSession()
     Dim ws As Worksheet
     Dim hk As String
+    Dim warnF10 As String
     Set ws = ThisWorkbook.Worksheets(SHEET_CREATOR)
     If StartEvidenceSession(CStr(ws.Range("B4").Value), CStr(ws.Range("B5").Value)) Then
+        ' Pause timer while confirmation MsgBox is open, then start cleanly after OK
+        StopGlobalHotkeyMonitor
         hk = GetConfiguredHotkeyName()
+        If hk = "F10" Then warnF10 = vbCrLf & "Tip: F10 activates Excel/Chrome Menu Bar; F8, F9, or INSERT is recommended in Config!B5."
         ws.Range("B7").Value = 0
         ws.Range("B8").Value = "ACTIVE - Press [" & hk & "] anywhere to capture & add! (" & gEvidenceDocumentPath & ")"
         MsgBox "Evidence session started!" & vbCrLf & vbCrLf & _
-               "1-Key Quick Capture is ACTIVE: just press [" & hk & "] anywhere (even inside Chrome/App) to capture a full screenshot and add it automatically!" & vbCrLf & vbCrLf & _
+               "1-Key Quick Capture is ACTIVE: press [" & hk & "] anywhere (Chrome, App, Desktop) to capture & auto-add!" & warnF10 & vbCrLf & vbCrLf & _
                "File: " & gEvidenceDocumentPath, vbInformation, "Evidence Creator"
+        StartGlobalHotkeyMonitor
     End If
 End Sub
 
@@ -158,12 +163,16 @@ Public Sub Sheet_StartManualExecution()
 
     If StartManualExecutionSession() Then
         Dim hk As String
+        Dim warnF10 As String
+        StopGlobalHotkeyMonitor
         hk = GetConfiguredHotkeyName()
+        If hk = "F10" Then warnF10 = vbCrLf & "Tip: F10 activates Excel/Chrome Menu Bar; F8, F9, or INSERT is recommended in Config!B5."
         ws.Range("B9").Value = 0
         ws.Range("B10").Value = "ACTIVE - Press [" & hk & "] anywhere to capture & upload! (Exec " & gManualExecutionId & ")"
         MsgBox "Manual execution session started!" & vbCrLf & vbCrLf & _
-               "1-Key Quick Capture is ACTIVE: just press [" & hk & "] anywhere (even inside Chrome/App) to capture a full screenshot and upload it live to Zephyr!" & vbCrLf & _
+               "1-Key Quick Capture is ACTIVE: press [" & hk & "] anywhere (Chrome, App, Desktop) to snap & auto-upload live to Zephyr!" & warnF10 & vbCrLf & _
                "(Or use Win+Shift+S + '4. Upload Clipboard Now' for cropped screenshots.)", vbInformation, "EvidenceFlow"
+        StartGlobalHotkeyMonitor
     End If
 End Sub
 
