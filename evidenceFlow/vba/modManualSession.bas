@@ -86,27 +86,7 @@ ErrorHandler:
     Resume CleanExit
 End Function
 
-' (SaveManualClipboardImage is now provided in modClipboard.bas)
-
-' -----------------------------------------------------------------------------
-' Read binary file into Byte array using ADODB.Stream
-' -----------------------------------------------------------------------------
-Public Function ReadManualFileBytes(ByVal FilePath As String) As Byte()
-    On Error GoTo ErrorHandler
-    Dim Stream As Object
-    Set Stream = CreateObject("ADODB.Stream")
-    Stream.Type = 1
-    Stream.Open
-    Stream.LoadFromFile FilePath
-    ReadManualFileBytes = Stream.Read
-CleanExit:
-    On Error Resume Next
-    If Not Stream Is Nothing Then Stream.Close
-    Set Stream = Nothing
-    Exit Function
-ErrorHandler:
-    Resume CleanExit
-End Function
+' (SaveManualClipboardImage & ReadManualFileBytes are provided in modClipboard.bas)
 
 ' -----------------------------------------------------------------------------
 ' Upload a single PNG screenshot to Zephyr Execution Attachment API
@@ -215,6 +195,8 @@ Public Function CaptureAndUploadManualScreenshot(ByVal ScreenshotNote As String)
     Dim NoteFilePath As String
     Dim UploadResult As String
     Dim FileNumber As Integer
+    Dim imgSig As String
+    Static sLastManualClipSig As String
 
     CaptureAndUploadManualScreenshot = False
 
@@ -228,11 +210,21 @@ Public Function CaptureAndUploadManualScreenshot(ByVal ScreenshotNote As String)
                      Format$(ScreenshotNumber, "000") & "_" & Format$(Now, "yyyyMMdd_HHmmss") & ".png"
 
     If Not SaveManualClipboardImage(ScreenshotPath) Then
-        MsgBox "The clipboard does not contain a screenshot." & vbCrLf & vbCrLf & _
-               "Press Win + Shift + S, select an area, then click 'Upload Clipboard Now'.", _
+        MsgBox "The clipboard does not contain a new screenshot." & vbCrLf & vbCrLf & _
+               "Press Win + Shift + S (or use 1-Key [F8] capture), then try again.", _
                vbExclamation, "EvidenceFlow"
         Exit Function
     End If
+
+    imgSig = ComputeImageSignature(ScreenshotPath)
+    If imgSig <> "" And imgSig = sLastManualClipSig And gManualScreenshotCount > 0 Then
+        On Error Resume Next
+        Kill ScreenshotPath
+        On Error GoTo ErrorHandler
+        MsgBox "This screenshot is identical to the previous one - duplicate upload skipped.", vbInformation, "EvidenceFlow"
+        Exit Function
+    End If
+    sLastManualClipSig = imgSig
 
     If Trim$(ScreenshotNote) <> "" Then
         NoteFilePath = Left$(ScreenshotPath, Len(ScreenshotPath) - 4) & ".txt"
@@ -342,10 +334,6 @@ ErrorHandler:
     gManualExecutionActive = False
     Application.StatusBar = False
     MsgBox "The manual execution session could not be stopped." & vbCrLf & Err.Description, vbCritical, "EvidenceFlow"
-End Function
-
-Public Function GetManualFileName(ByVal FullFilePath As String) As String
-    GetManualFileName = Mid$(FullFilePath, InStrRev(FullFilePath, "\") + 1)
 End Function
 
 Public Function ReadManualScreenshotNote(ByVal NoteFilePath As String) As String

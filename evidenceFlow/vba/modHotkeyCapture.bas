@@ -19,6 +19,7 @@ Private Const SM_CYSCREEN As Long = 1
 Private Const JPEG_ENCODER_CLSID As String = "{557CF401-1A04-11D3-9A73-0000F81EF32E}"
 Private Const PNG_ENCODER_CLSID As String = "{557CF406-1A04-11D3-9A73-0000F81EF32E}"
 Private Const POLL_INTERVAL_MS As Long = 35
+Private Const CAPTURE_COOLDOWN_SEC As Double = 1.2
 
 Private Type GUID
     Data1 As Long
@@ -101,6 +102,8 @@ Private gProcessingQueue As Boolean
 Private gQueueScheduled As Boolean
 Private gCaptureQueue As Collection
 Private gSnapSeq As Long
+Private gLastCaptureTimer As Double
+Private gLastSnapSignature As String
 
 ' -----------------------------------------------------------------------------
 ' Read configured hotkey label from Config!B5 (default: F8)
@@ -234,7 +237,9 @@ Public Sub StartGlobalHotkeyMonitor()
     gPrevKeyDown = ((GetAsyncKeyState(gWatchedVKey) And &H8000) <> 0)
     gInTimerCallback = False
     gQueueScheduled = False
-    If gCaptureQueue Is Nothing Then Set gCaptureQueue = New Collection
+    gLastCaptureTimer = 0
+    gLastSnapSignature = ""
+    Set gCaptureQueue = New Collection
 
     gHotkeyMonitorActive = True
     gManualClipboardMonitoring = gManualExecutionActive
@@ -278,20 +283,42 @@ Public Sub HotkeyTimerProc(ByVal hWnd As Long, ByVal uMsg As Long, ByVal idEvent
     Dim isDown As Boolean
     isDown = ((GetAsyncKeyState(gWatchedVKey) And &H8000) <> 0)
 
-    ' Rising-edge trigger: fires once per press, never repeats while held
+    ' Rising-edge trigger + 1.2s cooldown: fires once per press, prevents bounce/repeats
     If isDown And Not gPrevKeyDown Then
         gPrevKeyDown = True
+
+        Dim nowT As Double
+        Dim elapsed As Double
+        nowT = Timer
+        elapsed = nowT - gLastCaptureTimer
+        If elapsed < 0 Then elapsed = elapsed + 86400# ' midnight rollover
+        If gLastCaptureTimer > 0 And elapsed < CAPTURE_COOLDOWN_SEC Then
+            GoTo SafeExit
+        End If
+
         gInTimerCallback = True
+        gLastCaptureTimer = nowT
 
         Dim snapPath As String
+        Dim sig As String
         gSnapSeq = gSnapSeq + 1
         snapPath = Environ$("TEMP") & "\EF_Snap_" & Format$(Now, "yyyyMMdd_HHmmss") & "_" & gSnapSeq & ".jpg"
 
         If CaptureFullScreenToImage(snapPath) Then
-            Beep
-            If gCaptureQueue Is Nothing Then Set gCaptureQueue = New Collection
-            gCaptureQueue.Add snapPath
-            ScheduleQueueDrain
+            sig = ComputeImageSignature(snapPath)
+            If sig <> "" And sig = gLastSnapSignature Then
+                ' Identical screen content - discard duplicate instead of re-uploading!
+                On Error Resume Next
+                Kill snapPath
+                Application.StatusBar = "EvidenceFlow [" & gWatchedKeyLabel & "]: Skipped duplicate screenshot (screen unchanged)."
+                On Error GoTo SafeExit
+            Else
+                gLastSnapSignature = sig
+                Beep
+                If gCaptureQueue Is Nothing Then Set gCaptureQueue = New Collection
+                gCaptureQueue.Add snapPath
+                ScheduleQueueDrain
+            End If
         End If
 
         gInTimerCallback = False

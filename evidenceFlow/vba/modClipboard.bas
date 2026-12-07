@@ -5,7 +5,80 @@ Option Explicit
 ' modClipboard - Reliable Windows 10/11 & Excel 365 Clipboard Image Exporter
 ' Works from ANY active worksheet and supports Win+Shift+S (PNG/DIBv5),
 ' PrtScn (Bitmap), and browser/app copied images without third-party tools.
+' Includes fast binary signature helper & clipboard clear to prevent duplicates.
 ' =============================================================================
+
+#If VBA7 Then
+    Private Declare PtrSafe Function OpenClipboard Lib "user32.dll" (ByVal hWnd As LongPtr) As Long
+    Private Declare PtrSafe Function EmptyClipboard Lib "user32.dll" () As Long
+    Private Declare PtrSafe Function CloseClipboard Lib "user32.dll" () As Long
+#Else
+    Private Declare Function OpenClipboard Lib "user32.dll" (ByVal hWnd As Long) As Long
+    Private Declare Function EmptyClipboard Lib "user32.dll" () As Long
+    Private Declare Function CloseClipboard Lib "user32.dll" () As Long
+#End If
+
+Public Function GetManualFileName(ByVal FullFilePath As String) As String
+    GetManualFileName = Mid$(FullFilePath, InStrRev(FullFilePath, "\") + 1)
+End Function
+
+Public Function ReadManualFileBytes(ByVal FilePath As String) As Byte()
+    On Error GoTo ErrorHandler
+    Dim Stream As Object
+    Set Stream = CreateObject("ADODB.Stream")
+    Stream.Type = 1
+    Stream.Open
+    Stream.LoadFromFile FilePath
+    ReadManualFileBytes = Stream.Read
+CleanExit:
+    On Error Resume Next
+    If Not Stream Is Nothing Then Stream.Close
+    Set Stream = Nothing
+    Exit Function
+ErrorHandler:
+    Resume CleanExit
+End Function
+
+Public Sub ClearWindowsClipboard()
+    On Error Resume Next
+    If OpenClipboard(0) <> 0 Then
+        EmptyClipboard
+        CloseClipboard
+    End If
+End Sub
+
+' -----------------------------------------------------------------------------
+' Fast content signature (<1ms) to detect byte-identical duplicate screenshots
+' -----------------------------------------------------------------------------
+Public Function ComputeImageSignature(ByVal FilePath As String) As String
+    On Error GoTo ErrHandler
+    Dim bytes() As Byte
+    Dim n As Long
+    Dim i As Long
+    Dim stepSz As Long
+    Dim h1 As Double
+    Dim h2 As Double
+
+    If Dir$(FilePath) = "" Then Exit Function
+    n = FileLen(FilePath)
+    If n <= 0 Then Exit Function
+
+    bytes = ReadManualFileBytes(FilePath)
+    stepSz = n \ 2048
+    If stepSz < 1 Then stepSz = 1
+
+    h1 = 2166136261#
+    h2 = n
+    For i = LBound(bytes) To UBound(bytes) Step stepSz
+        h1 = ((h1 * 31#) + bytes(i)) Mod 2147483647#
+        h2 = ((h2 * 131#) + bytes(i) + i) Mod 2147483647#
+    Next i
+
+    ComputeImageSignature = CStr(n) & ":" & CStr(CLng(h1)) & ":" & CStr(CLng(h2))
+    Exit Function
+ErrHandler:
+    ComputeImageSignature = ""
+End Function
 
 Public Function SaveManualClipboardImage(ByVal OutputFilePath As String) As Boolean
     On Error GoTo ErrorHandler
@@ -100,6 +173,7 @@ Public Function SaveManualClipboardImage(ByVal OutputFilePath As String) As Bool
     If Dir$(OutputFilePath) <> "" Then
         If FileLen(OutputFilePath) > 0 Then
             SaveManualClipboardImage = True
+            ClearWindowsClipboard
         End If
     End If
 
