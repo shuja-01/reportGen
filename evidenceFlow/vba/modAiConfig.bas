@@ -283,3 +283,81 @@ Public Function GetImageMimeType(ByVal FilePath As String) As String
         Case Else: GetImageMimeType = "image/png"
     End Select
 End Function
+
+' -----------------------------------------------------------------------------
+' Parse the 5-line structured AI reply cleanly
+' -----------------------------------------------------------------------------
+Public Sub ParseStructuredAiReply( _
+    ByVal aiContent As String, _
+    ByRef OutVerdict As String, _
+    ByRef OutScore As Long, _
+    ByRef OutMatchedSteps As String, _
+    ByRef OutReason As String, _
+    ByRef OutGaps As String _
+)
+    Dim lines() As String
+    Dim i As Long
+    Dim ln As String
+    Dim upperLn As String
+    Dim rawScore As String
+
+    OutVerdict = "REVIEWED"
+    OutScore = 0
+    OutMatchedSteps = "See Reason"
+    OutReason = Left$(Replace$(aiContent, vbCrLf, " | "), 350)
+    OutGaps = ""
+
+    aiContent = Replace$(aiContent, vbCrLf, vbLf)
+    aiContent = Replace$(aiContent, vbCr, vbLf)
+    lines = Split(aiContent, vbLf)
+
+    For i = LBound(lines) To UBound(lines)
+        ln = Replace$(Trim$(lines(i)), "**", "")
+        upperLn = UCase$(ln)
+        If Left$(upperLn, 8) = "VERDICT:" Then
+            OutVerdict = NormalizeVerdict(Trim$(Mid$(ln, 9)))
+        ElseIf Left$(upperLn, 6) = "SCORE:" Then
+            rawScore = ExtractFirstInteger(Trim$(Mid$(ln, 7)))
+            If IsNumeric(rawScore) Then
+                OutScore = CLng(rawScore)
+                If OutScore < 0 Then OutScore = 0
+                If OutScore > 100 Then OutScore = 100
+            End If
+        ElseIf Left$(upperLn, 14) = "MATCHED_STEPS:" Then
+            OutMatchedSteps = Trim$(Mid$(ln, 15))
+        ElseIf Left$(upperLn, 7) = "REASON:" Then
+            OutReason = Trim$(Mid$(ln, 8))
+        ElseIf Left$(upperLn, 5) = "GAPS:" Then
+            OutGaps = Trim$(Mid$(ln, 6))
+        End If
+    Next i
+End Sub
+
+Private Function NormalizeVerdict(ByVal rawText As String) As String
+    Dim u As String
+    u = UCase$(Trim$(rawText))
+    If InStr(1, u, "NOT RELEVANT") > 0 Then
+        NormalizeVerdict = "NOT RELEVANT"
+    ElseIf InStr(1, u, "PARTIAL") > 0 Then
+        NormalizeVerdict = "PARTIALLY RELEVANT"
+    ElseIf InStr(1, u, "RELEVANT") > 0 Then
+        NormalizeVerdict = "RELEVANT"
+    Else
+        NormalizeVerdict = Left$(u, 25)
+    End If
+End Function
+
+Private Function ExtractFirstInteger(ByVal s As String) As String
+    Dim i As Long
+    Dim ch As String
+    Dim digits As String
+    For i = 1 To Len(s)
+        ch = Mid$(s, i, 1)
+        If ch Like "#" Then
+            digits = digits & ch
+        ElseIf digits <> "" Then
+            Exit For
+        End If
+    Next i
+    ExtractFirstInteger = digits
+End Function

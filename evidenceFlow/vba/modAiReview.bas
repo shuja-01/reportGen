@@ -2,15 +2,12 @@ Attribute VB_Name = "modAiReview"
 Option Explicit
 
 ' =============================================================================
-' modAiReview - Vision LLM Screenshot Relevance Analyzer
-' Sends fetched Jira Test Case + Zephyr Test Steps + uploaded Screenshot (data URI)
-' to your internal corporate OpenAI-compatible Vision LLM (/chat/completions),
-' parses structured relevance verdict & score, and logs results to AIAnalysis.
+' modAiReview - Multi-Format AI Evidence Relevance Analyzer
+' Audits Screenshots (JPG/PNG/etc.), Text/Logs (TXT/LOG/CSV/JSON/XML/SQL),
+' Word Docs (DOC/DOCX - text + embedded screenshots), PDFs (text + images),
+' and Excel Workbooks (XLSX/XLS) against Jira Test Case + Zephyr Test Steps.
 ' =============================================================================
 
-' -----------------------------------------------------------------------------
-' Call Corporate Internal Vision LLM to evaluate 1 screenshot vs Test Steps
-' -----------------------------------------------------------------------------
 Public Function AnalyzeScreenshotWithAi( _
     ByVal IssueKey As String, _
     ByVal TestContextText As String, _
@@ -22,31 +19,61 @@ Public Function AnalyzeScreenshotWithAi( _
     ByRef OutReason As String, _
     ByRef OutGaps As String _
 ) As Boolean
+    AnalyzeScreenshotWithAi = AnalyzeEvidenceFileWithAi( _
+        IssueKey, TestContextText, ImagePath, TesterNote, _
+        OutVerdict, OutScore, OutMatchedSteps, OutReason, OutGaps)
+End Function
+
+' -----------------------------------------------------------------------------
+' Call Internal Corporate LLM to evaluate ANY evidence file vs Test Steps
+' -----------------------------------------------------------------------------
+Public Function AnalyzeEvidenceFileWithAi( _
+    ByVal IssueKey As String, _
+    ByVal TestContextText As String, _
+    ByVal FilePath As String, _
+    ByVal TesterNote As String, _
+    ByRef OutVerdict As String, _
+    ByRef OutScore As Long, _
+    ByRef OutMatchedSteps As String, _
+    ByRef OutReason As String, _
+    ByRef OutGaps As String _
+) As Boolean
     On Error GoTo ErrHandler
 
+    Dim category As String
     Dim endpointUrl As String
     Dim modelName As String
     Dim authHeader As String
     Dim authScheme As String
-    Dim b64Img As String
-    Dim mimeType As String
+    Dim apiKeyVal As String
     Dim sysPrompt As String
     Dim userPrompt As String
+    Dim extractedText As String
+    Dim embeddedImgs As Collection
+    Dim tempDir As String
+    Dim imgItemsJson As String
+    Dim imgPathItem As Variant
+    Dim b64Img As String
+    Dim mimeType As String
+    Dim userContentJson As String
     Dim reqBody As String
     Dim http As Object
     Dim respText As String
+    Dim choicesPos As Long
     Dim aiContent As String
 
-    AnalyzeScreenshotWithAi = False
+    AnalyzeEvidenceFileWithAi = False
     OutVerdict = "ERROR"
     OutScore = 0
     OutMatchedSteps = ""
     OutReason = ""
     OutGaps = ""
+    tempDir = ""
 
-    If Not IsReviewableImageFile(ImagePath) Then
+    category = GetEvidenceCategory(FilePath)
+    If category = "OTHER" Then
         OutVerdict = "SKIPPED"
-        OutReason = "Non-image file (Vision AI reviews JPG/PNG/BMP/GIF screenshots only)"
+        OutReason = "Unsupported file type for AI review (supports Images, TXT/LOG/CSV/JSON/XML, Word, PDF, Excel)"
         Exit Function
     End If
 
@@ -58,35 +85,89 @@ Public Function AnalyzeScreenshotWithAi( _
         Exit Function
     End If
 
-    b64Img = EncodeFileToBase64(ImagePath)
-    If b64Img = "" Then
-        OutVerdict = "ERROR"
-        OutReason = "Could not read screenshot file for Base64 encoding"
-        Exit Function
-    End If
-    mimeType = GetImageMimeType(ImagePath)
+    ' Extract content according to evidence file type (100% built-in Office/Windows)
+    imgItemsJson = ""
+    extractedText = ""
 
-    sysPrompt = "You are a strict QA Test Evidence Auditor. Compare the attached screenshot against the provided Jira Test Case and Zephyr Test Steps. " & _
+    Select Case category
+        Case "IMAGE"
+            b64Img = EncodeFileToBase64(FilePath)
+            If b64Img = "" Then
+                OutVerdict = "ERROR"
+                OutReason = "Could not read image file for Base64 encoding"
+                GoTo CleanExit
+            End If
+            mimeType = GetImageMimeType(FilePath)
+            imgItemsJson = ",{""type"":""image_url"",""image_url"":{""url"":""data:" & mimeType & ";base64," & b64Img & """}}"
+
+        Case "TEXT"
+            extractedText = ExtractTextFilePreview(FilePath, 6000)
+            If Trim$(extractedText) = "" Then
+                OutVerdict = "NOT RELEVANT"
+                OutScore = 0
+                OutReason = "Text/log evidence file is empty or unreadable"
+                AnalyzeEvidenceFileWithAi = True
+                GoTo CleanExit
+            End If
+
+        Case "EXCEL"
+            extractedText = ExtractExcelFilePreview(FilePath, 6000)
+            If Trim$(extractedText) = "" Then
+                OutVerdict = "NOT RELEVANT"
+                OutScore = 0
+                OutReason = "Excel evidence workbook appears empty or unreadable"
+                AnalyzeEvidenceFileWithAi = True
+                GoTo CleanExit
+            End If
+
+        Case "WORD", "PDF"
+            If Not ExtractWordOrPdfContent(FilePath, 5000, 3, extractedText, embeddedImgs, tempDir) Then
+                OutVerdict = "AI ERROR"
+                OutReason = "Could not extract text or images from " & category & " file"
+                GoTo CleanExit
+            End If
+            If Not embeddedImgs Is Nothing Then
+                For Each imgPathItem In embeddedImgs
+                    b64Img = EncodeFileToBase64(CStr(imgPathItem))
+                    If b64Img <> "" Then
+                        mimeType = GetImageMimeType(CStr(imgPathItem))
+                        imgItemsJson = imgItemsJson & ",{""type"":""image_url"",""image_url"":{""url"":""data:" & mimeType & ";base64," & b64Img & """}}"
+                    End If
+                Next imgPathItem
+            End If
+    End Select
+
+    sysPrompt = "You are a strict QA Test Evidence Auditor. Compare the provided test evidence (" & category & " file" & _
+                IIf(imgItemsJson <> "", " including image(s)", "") & ") against the Jira Test Case and Zephyr Test Steps. " & _
                 "Reply using ONLY these exact 5 lines (no markdown, no extra text):" & vbCrLf & _
                 "VERDICT: RELEVANT or PARTIALLY RELEVANT or NOT RELEVANT" & vbCrLf & _
                 "SCORE: <integer 0 to 100>" & vbCrLf & _
                 "MATCHED_STEPS: <e.g. Step 1, Step 2 or None>" & vbCrLf & _
-                "REASON: <one concise sentence explaining what the screenshot shows vs the test case/steps>" & vbCrLf & _
+                "REASON: <one concise sentence explaining what the evidence shows vs the test case/steps>" & vbCrLf & _
                 "GAPS: <missing evidence or mismatch, or None>"
 
     userPrompt = TestContextText & vbCrLf & _
-                 "Uploaded Screenshot Filename: " & GetManualFileName(ImagePath) & vbCrLf & _
-                 IIf(Trim$(TesterNote) <> "", "Tester Note: " & Trim$(TesterNote) & vbCrLf, "") & _
-                 "Evaluate how relevant this screenshot is to the test case and its steps."
+                 "Evidence File: " & GetManualFileName(FilePath) & " (Type: " & category & ")" & vbCrLf & _
+                 IIf(Trim$(TesterNote) <> "", "Tester Note: " & Trim$(TesterNote) & vbCrLf, "")
+
+    If Trim$(extractedText) <> "" Then
+        userPrompt = userPrompt & vbCrLf & "--- EXTRACTED FILE CONTENT ---" & vbCrLf & _
+                     extractedText & vbCrLf & "--- END FILE CONTENT ---" & vbCrLf
+    End If
+    userPrompt = userPrompt & "Evaluate how relevant this evidence is to the test case and its steps."
+
+    If imgItemsJson <> "" Then
+        userContentJson = "[{""type"":""text"",""text"":""" & EscapeManualJson(userPrompt) & """}" & imgItemsJson & "]"
+    Else
+        userContentJson = """" & EscapeManualJson(userPrompt) & """"
+    End If
 
     reqBody = "{""model"":""" & EscapeManualJson(modelName) & """," & _
               """temperature"":0.01," & _
               """messages"":[" & _
               "{""role"":""system"",""content"":""" & EscapeManualJson(sysPrompt) & """}," & _
-              "{""role"":""user"",""content"":[" & _
-              "{""type"":""text"",""text"":""" & EscapeManualJson(userPrompt) & """}," & _
-              "{""type"":""image_url"",""image_url"":{""url"":""data:" & mimeType & ";base64," & b64Img & """}}" & _
-              "]}]}"
+              "{""role"":""user"",""content"":" & userContentJson & "}" & _
+              "]}"
 
     Set http = CreateObject("WinHttp.WinHttpRequest.5.1")
     ConfigureAiWinHttp http
@@ -94,9 +175,8 @@ Public Function AnalyzeScreenshotWithAi( _
     http.Open "POST", endpointUrl, False
     http.setRequestHeader "Accept", "application/json"
     http.setRequestHeader "Content-Type", "application/json"
-    http.setRequestHeader "User-Agent", "EvidenceFlow-AI-Auditor/1.0"
+    http.setRequestHeader "User-Agent", "EvidenceFlow-AI-Auditor/1.1"
 
-    Dim apiKeyVal As String
     apiKeyVal = GetAiApiKey()
     If apiKeyVal <> "" Then
         authHeader = GetAiAuthHeader()
@@ -113,136 +193,61 @@ Public Function AnalyzeScreenshotWithAi( _
     If http.Status <> 200 Then
         OutVerdict = "AI ERROR"
         OutReason = "AI HTTP " & http.Status & ": " & Left$(http.ResponseText, 180)
-        Set http = Nothing
-        Exit Function
+        GoTo CleanExit
     End If
 
     respText = http.ResponseText
-    Set http = Nothing
 
     If InStr(1, respText, """content_filter""", vbTextCompare) > 0 Then
         OutVerdict = "BLOCKED"
         OutReason = "AI response blocked by enterprise content_filter guardrails"
-        Exit Function
+        GoTo CleanExit
     End If
 
-    Dim choicesPos As Long
     choicesPos = InStr(1, respText, """choices""", vbTextCompare)
     If choicesPos > 0 Then
         aiContent = ExtractFirstJsonString(Mid$(respText, choicesPos), "content")
     Else
         aiContent = ExtractFirstJsonString(respText, "content")
     End If
+
     If Trim$(aiContent) = "" Then
         OutVerdict = "AI ERROR"
         OutReason = "Empty response content from AI API"
-        Exit Function
+        GoTo CleanExit
     End If
 
     ParseStructuredAiReply aiContent, OutVerdict, OutScore, OutMatchedSteps, OutReason, OutGaps
-    AnalyzeScreenshotWithAi = True
+    AnalyzeEvidenceFileWithAi = True
+
+CleanExit:
+    Set http = Nothing
+    If tempDir <> "" Then CleanupTempExtractDir tempDir
     Exit Function
 
 ErrHandler:
-    Set http = Nothing
     OutVerdict = "AI ERROR"
     OutReason = "AI request error: " & Err.Description
-    AnalyzeScreenshotWithAi = False
+    AnalyzeEvidenceFileWithAi = False
+    Resume CleanExit
 End Function
 
-' -----------------------------------------------------------------------------
-' Parse the 5-line structured AI reply cleanly
-' -----------------------------------------------------------------------------
-Private Sub ParseStructuredAiReply( _
-    ByVal aiContent As String, _
-    ByRef OutVerdict As String, _
-    ByRef OutScore As Long, _
-    ByRef OutMatchedSteps As String, _
-    ByRef OutReason As String, _
-    ByRef OutGaps As String _
-)
-    Dim lines() As String
-    Dim i As Long
-    Dim ln As String
-    Dim upperLn As String
-    Dim rawScore As String
-
-    OutVerdict = "REVIEWED"
-    OutScore = 0
-    OutMatchedSteps = "See Reason"
-    OutReason = Left$(Replace$(aiContent, vbCrLf, " | "), 350)
-    OutGaps = ""
-
-    aiContent = Replace$(aiContent, vbCrLf, vbLf)
-    aiContent = Replace$(aiContent, vbCr, vbLf)
-    lines = Split(aiContent, vbLf)
-
-    For i = LBound(lines) To UBound(lines)
-        ln = Trim$(lines(i))
-        ln = Replace$(ln, "**", "")
-        upperLn = UCase$(ln)
-
-        If Left$(upperLn, 8) = "VERDICT:" Then
-            OutVerdict = NormalizeVerdict(Trim$(Mid$(ln, 9)))
-        ElseIf Left$(upperLn, 6) = "SCORE:" Then
-            rawScore = ExtractFirstInteger(Trim$(Mid$(ln, 7)))
-            If IsNumeric(rawScore) Then
-                OutScore = CLng(rawScore)
-                If OutScore < 0 Then OutScore = 0
-                If OutScore > 100 Then OutScore = 100
-            End If
-        ElseIf Left$(upperLn, 14) = "MATCHED_STEPS:" Then
-            OutMatchedSteps = Trim$(Mid$(ln, 15))
-        ElseIf Left$(upperLn, 7) = "REASON:" Then
-            OutReason = Trim$(Mid$(ln, 8))
-        ElseIf Left$(upperLn, 5) = "GAPS:" Then
-            OutGaps = Trim$(Mid$(ln, 6))
-        End If
-    Next i
-End Sub
-
-Private Function NormalizeVerdict(ByVal rawText As String) As String
-    Dim u As String
-    u = UCase$(Trim$(rawText))
-    If InStr(1, u, "NOT RELEVANT") > 0 Then
-        NormalizeVerdict = "NOT RELEVANT"
-    ElseIf InStr(1, u, "PARTIAL") > 0 Then
-        NormalizeVerdict = "PARTIALLY RELEVANT"
-    ElseIf InStr(1, u, "RELEVANT") > 0 Then
-        NormalizeVerdict = "RELEVANT"
-    Else
-        NormalizeVerdict = Left$(u, 25)
-    End If
-End Function
-
-Private Function ExtractFirstInteger(ByVal s As String) As String
-    Dim i As Long
-    Dim ch As String
-    Dim digits As String
-    For i = 1 To Len(s)
-        ch = Mid$(s, i, 1)
-        If ch Like "#" Then
-            digits = digits & ch
-        ElseIf digits <> "" Then
-            Exit For
-        End If
-    Next i
-    ExtractFirstInteger = digits
-End Function
+' (ParseStructuredAiReply is provided in modAiConfig.bas)
 
 ' -----------------------------------------------------------------------------
-' Review a single uploaded image & append the result row to AIAnalysis sheet
+' Review ANY single uploaded evidence file (Image/Text/Word/PDF/Excel)
 ' -----------------------------------------------------------------------------
-Public Function ReviewSingleUploadedImage( _
+Public Function ReviewSingleUploadedEvidence( _
     ByVal SourceMode As String, _
     ByVal JiraUrl As String, _
     ByVal Username As String, _
     ByVal Password As String, _
     ByVal IssueKey As String, _
     ByVal KnownIssueId As String, _
-    ByVal ImagePath As String, _
+    ByVal FilePath As String, _
     Optional ByVal TesterNote As String = "" _
 ) As Boolean
+    Dim category As String
     Dim summaryText As String
     Dim contextText As String
     Dim stepCount As Long
@@ -252,23 +257,33 @@ Public Function ReviewSingleUploadedImage( _
     Dim reason As String
     Dim gaps As String
 
-    ReviewSingleUploadedImage = False
-    If Not IsReviewableImageFile(ImagePath) Then Exit Function
+    ReviewSingleUploadedEvidence = False
+    category = GetEvidenceCategory(FilePath)
+    If category = "OTHER" Then Exit Function
     If Not EnsureAiReady(False) Then Exit Function
 
     Application.StatusBar = "AI Review: Fetching test steps for " & IssueKey & "..."
     DoEvents
     FetchTestCaseAndSteps JiraUrl, Username, Password, IssueKey, KnownIssueId, summaryText, contextText, stepCount
 
-    Application.StatusBar = "AI Review: Analyzing " & GetManualFileName(ImagePath) & " against " & stepCount & " step(s)..."
+    Application.StatusBar = "AI Review [" & category & "]: Analyzing " & GetManualFileName(FilePath) & "..."
     DoEvents
-    ReviewSingleUploadedImage = AnalyzeScreenshotWithAi( _
-        IssueKey, contextText, ImagePath, TesterNote, _
+    ReviewSingleUploadedEvidence = AnalyzeEvidenceFileWithAi( _
+        IssueKey, contextText, FilePath, TesterNote, _
         verdict, score, matchedSteps, reason, gaps)
 
-    AppendAiAnalysisRow SourceMode, IssueKey, summaryText, stepCount, _
-                        GetManualFileName(ImagePath), verdict, score, matchedSteps, reason, gaps
+    AppendAiAnalysisRow SourceMode & " (" & category & ")", IssueKey, summaryText, stepCount, _
+                        GetManualFileName(FilePath), verdict, score, matchedSteps, reason, gaps
     Application.StatusBar = False
+End Function
+
+Public Function ReviewSingleUploadedImage( _
+    ByVal SourceMode As String, ByVal JiraUrl As String, ByVal Username As String, _
+    ByVal Password As String, ByVal IssueKey As String, ByVal KnownIssueId As String, _
+    ByVal ImagePath As String, Optional ByVal TesterNote As String = "" _
+) As Boolean
+    ReviewSingleUploadedImage = ReviewSingleUploadedEvidence( _
+        SourceMode, JiraUrl, Username, Password, IssueKey, KnownIssueId, ImagePath, TesterNote)
 End Function
 
 ' -----------------------------------------------------------------------------
@@ -305,8 +320,8 @@ Public Sub ReviewManualSessionScreenshots()
         imgPath = CStr(item)
         notePath = Left$(imgPath, InStrRev(imgPath, ".") - 1) & ".txt"
         noteText = ReadManualScreenshotNote(notePath)
-        ReviewSingleUploadedImage "ManualExecution", gManualJiraUrl, gManualUsername, gManualPassword, _
-                                  gManualIssueKey, gManualIssueId, imgPath, noteText
+        ReviewSingleUploadedEvidence "ManualExecution", gManualJiraUrl, gManualUsername, gManualPassword, _
+                                     gManualIssueKey, gManualIssueId, imgPath, noteText
         reviewedCount = reviewedCount + 1
         DoEvents
     Next item
@@ -326,6 +341,7 @@ End Sub
 
 ' -----------------------------------------------------------------------------
 ' Standalone Batch AI Review across ALL Issue Folders listed on EvidenceUpload
+' Audits Images, Text/Log/JSON/CSV, Word (.doc/.docx), PDF, and Excel files!
 ' -----------------------------------------------------------------------------
 Public Sub RunBatchAiReviewOnUploadSheet()
     On Error GoTo ErrHandler
@@ -339,9 +355,12 @@ Public Sub RunBatchAiReviewOnUploadSheet()
     Dim issueKey As String
     Dim folderPath As String
     Dim fileName As String
-    Dim imgFiles As Collection
+    Dim evFiles As Collection
     Dim fItem As Variant
-    Dim totalImages As Long
+    Dim fPath As String
+    Dim fBase As String
+    Dim fExt As String
+    Dim totalReviewed As Long
     Dim jiraUrl As String
 
     jiraUrl = GetConfiguredJiraUrl()
@@ -359,17 +378,36 @@ Public Sub RunBatchAiReviewOnUploadSheet()
         If Dir$(folderPath, vbDirectory) = "" Then GoTo NextRow
         If Right$(folderPath, 1) <> "\" Then folderPath = folderPath & "\"
 
-        Set imgFiles = New Collection
+        Set evFiles = New Collection
         fileName = Dir$(folderPath & "*.*")
         Do While fileName <> ""
-            If IsReviewableImageFile(fileName) Then imgFiles.Add folderPath & fileName
+            If Left$(fileName, 2) <> "~$" And IsAiReviewableEvidenceFile(fileName) Then
+                evFiles.Add folderPath & fileName
+            End If
             fileName = Dir$
         Loop
 
-        For Each fItem In imgFiles
-            ReviewSingleUploadedImage "BulkUpload", jiraUrl, sUsernameInput, sPasswordInput, _
-                                      issueKey, "", CStr(fItem), ""
-            totalImages = totalImages + 1
+        For Each fItem In evFiles
+            fPath = CStr(fItem)
+            fileName = GetManualFileName(fPath)
+            fBase = GetFileNameWithoutExtension(fileName)
+            fExt = GetFileExtension(fileName)
+
+            ' Skip split _part_* text/pdf chunks if original source file exists in folder
+            If InStr(1, LCase$(fBase), "_part_", vbTextCompare) > 0 Then
+                GoTo NextEvFile
+            End If
+            ' Skip normalized .pdf if the original .docx/.doc is already in the same folder
+            If fExt = "pdf" Then
+                If Dir$(folderPath & fBase & ".docx") <> "" Or Dir$(folderPath & fBase & ".doc") <> "" Then
+                    GoTo NextEvFile
+                End If
+            End If
+
+            ReviewSingleUploadedEvidence "BulkUpload", jiraUrl, sUsernameInput, sPasswordInput, _
+                                         issueKey, "", fPath, ""
+            totalReviewed = totalReviewed + 1
+NextEvFile:
             DoEvents
         Next fItem
 NextRow:
@@ -378,7 +416,8 @@ NextRow:
     Application.StatusBar = False
     EF_OpenAiAnalysisSheet
     MsgBox "Batch AI Relevance Review Complete!" & vbCrLf & _
-           "Total Screenshots Analyzed: " & totalImages, vbInformation, "EvidenceFlow AI Analysis"
+           "Total Evidence Files Analyzed (Images/Docs/Text/Excel/PDF): " & totalReviewed, _
+           vbInformation, "EvidenceFlow AI Analysis"
     Exit Sub
 
 ErrHandler:

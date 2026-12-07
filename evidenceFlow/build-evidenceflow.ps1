@@ -52,6 +52,7 @@ try {
         "modNormalize.bas",
         "modUpload.bas",
         "modAiConfig.bas",
+        "modDocExtractor.bas",
         "modTestSteps.bas",
         "modAiReview.bas",
         "modAiSheet.bas",

@@ -18,10 +18,11 @@ An all-in-one Excel VBA toolkit helping QA testers capture screenshots live whil
    - Loads all Jira Issue subfolders from your Root Folder into `EvidenceUpload`.
    - Normalizes oversized `.doc`/`.docx` files (`> 2 MB`) into PDF/2-page split PDFs and splits oversized text files (`.txt`, `.log`, `.csv`, `.json`, `.xml`, `.sql`) into `_part_*` files.
    - Fetches Zephyr Execution IDs, uploads all files per issue folder, and updates Execution Result (`PASS`, `FAIL`, `NO CHANGE`) + Execution Comment.
-4. **AI Screenshot Relevance Analysis** (`modAiConfig.bas`, `modTestSteps.bas`, `modAiReview.bas`, `modAiSheet.bas` + `AIAnalysis` tab)
+4. **AI Evidence Relevance Analysis** (`modAiConfig.bas`, `modDocExtractor.bas`, `modTestSteps.bas`, `modAiReview.bas`, `modAiSheet.bas` + `AIAnalysis` tab)
    - Admin sets `ADMIN_AI_BASE_URL`, `ADMIN_AI_MODEL`, and `ADMIN_AI_API_KEY` **once** inside `modAiConfig.bas`, then password-locks the VBA project (`Tools → VBAProject Properties → Protection → Lock project for viewing`) so testers never see or enter the API key.
    - Fetches each test case's Jira Summary/Scenario and **Zephyr Test Steps** (`GET /rest/zapi/latest/teststep/{issueId}`, cached once per ticket).
-   - Automatically reviews screenshots on **Stop Execution** and **Bulk Upload** (or anytime via **Run Batch AI Review**), logging verdicts, scores, matched steps, reasons, and gaps into **`AIAnalysis`**.
+   - Audits **all evidence types** using 100% built-in Office/Windows only: **Screenshots** (`.jpg`/`.png`/`.bmp`/`.gif`), **Text/Logs/API data** (`.txt`/`.log`/`.csv`/`.json`/`.xml`/`.sql`), **Word docs** (`.doc`/`.docx` — extracts both text AND up to 3 embedded screenshots!), **PDFs** (text + embedded images), and **Excel workbooks** (`.xlsx`/`.xls` — read-only table preview across up to 5 sheets).
+   - Automatically reviews evidences on **Stop Execution** and **Bulk Upload** (or anytime via **Run Batch AI Review**), logging verdicts, scores, matched steps, reasons, and gaps into **`AIAnalysis`**.
 
 ---
 
@@ -38,7 +39,7 @@ An all-in-one Excel VBA toolkit helping QA testers capture screenshots live whil
 Zero `.frm`/`.frx` import errors! Every `.bas` module compiles cleanly on its own and provides built-in worksheet consoles (`EvidenceCreator`, `ManualExecution`, `EvidenceUpload`) + native masked Windows Security password prompts:
 1. Open Excel → **Blank Workbook** → Save As **`EvidenceFlow.xlsm`** (*Excel Macro-Enabled Workbook*).
 2. Press **`Alt + F11`** to open the VBA Editor.
-3. Click **File → Import File...** and import all 19 `.bas` files inside `evidenceFlow\vba\`:
+3. Click **File → Import File...** and import all 20 `.bas` files inside `evidenceFlow\vba\`:
    - `modGlobals.bas`
    - `modAuth.bas`
    - `modClipboard.bas`
@@ -52,6 +53,7 @@ Zero `.frm`/`.frx` import errors! Every `.bas` module compiles cleanly on its ow
    - `modNormalize.bas`
    - `modUpload.bas`
    - `modAiConfig.bas`
+   - `modDocExtractor.bas`
    - `modTestSteps.bas`
    - `modAiReview.bas`
    - `modAiSheet.bas`

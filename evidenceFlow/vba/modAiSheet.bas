@@ -48,7 +48,7 @@ Public Sub BuildAiAnalysisSheetInternal(ByVal showDoneMsg As Boolean)
 
     ' Row 1: Title Banner
     ws.Range("A1:K1").Merge
-    ws.Range("A1").Value = "AI SCREENSHOT RELEVANCE ANALYSIS - TEST CASE & STEP COVERAGE"
+    ws.Range("A1").Value = "AI EVIDENCE RELEVANCE ANALYSIS - SCREENSHOTS, WORD, TEXT, PDF & EXCEL"
     With ws.Range("A1:K1")
         .Interior.Color = RGB(31, 56, 100)
         .Font.Color = RGB(255, 255, 255)
@@ -86,8 +86,8 @@ Public Sub BuildAiAnalysisSheetInternal(ByVal showDoneMsg As Boolean)
 
     ' Row 5: Analysis Table Headers
     ws.Range("A5:K5").Value = Array( _
-        "Timestamp", "Source Mode", "Jira Issue Key", "Test Case Summary", _
-        "Total Steps", "Screenshot File", "Relevance Verdict", "Score (%)", _
+        "Timestamp", "Source Mode & Type", "Jira Issue Key", "Test Case Summary", _
+        "Total Steps", "Evidence File", "Relevance Verdict", "Score (%)", _
         "Matched Step(s)", "AI Analysis / Reason", "Missing / Gaps" _
     )
     With ws.Range("A5:K5")

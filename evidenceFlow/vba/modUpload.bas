@@ -135,12 +135,15 @@ Public Sub BulkUploadEvidence()
     Dim ExecutionUpdateMessage As String
     Dim CurrentIssueKey As String
     Dim AutoAiOn As Boolean
+    Dim ReviewedOriginals As Object
 
     Set ws = ThisWorkbook.Worksheets(SHEET_UPLOAD)
     LastRow = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
     MaxMB = GetConfiguredMaxFileMb()
     AutoAiOn = IsAiAutoReviewEnabled()
     If AutoAiOn Then EnsureAiReady True
+    Set ReviewedOriginals = CreateObject("Scripting.Dictionary")
+    ReviewedOriginals.CompareMode = vbTextCompare
 
     For CurrentRow = 2 To LastRow
         If UCase$(Trim$(CStr(ws.Cells(CurrentRow, 4).Value))) = "SUCCESS" Then
@@ -223,17 +226,28 @@ Public Sub BulkUploadEvidence()
                     Dim pFile As String
                     autoParts = SplitTextFileIntoFolder(FullFilePath, FolderPath, fBase, fExt, MaxMB)
                     If autoParts > 0 Then
+                        Dim splitUploaded As Boolean
+                        splitUploaded = False
                         For pIdx = 1 To autoParts
                             pFile = FolderPath & fBase & "_part_" & pIdx & "." & fExt
                             If Dir$(pFile) <> "" Then
                                 ResultText = UploadEvidenceFile(ExecutionId, pFile)
                                 If InStr(1, ResultText, "HTTP 200", vbTextCompare) > 0 Or InStr(1, ResultText, "HTTP 201", vbTextCompare) > 0 Then
                                     UploadCount = UploadCount + 1
+                                    splitUploaded = True
                                 Else
                                     SkipCount = SkipCount + 1
                                 End If
                             End If
                         Next pIdx
+                        ' Review the original text file ONCE (smart head+tail preview) instead of per chunk
+                        If splitUploaded And AutoAiOn And Not ReviewedOriginals.Exists(FullFilePath) Then
+                            ReviewedOriginals(FullFilePath) = True
+                            On Error Resume Next
+                            ReviewSingleUploadedEvidence "BulkUpload", GetConfiguredJiraUrl(), sUsernameInput, sPasswordInput, _
+                                                         CurrentIssueKey, "", FullFilePath, ""
+                            On Error GoTo UploadError
+                        End If
                         GoTo NextFile
                     End If
                 End If
@@ -244,12 +258,30 @@ Public Sub BulkUploadEvidence()
             ResultText = UploadEvidenceFile(ExecutionId, FullFilePath)
             If InStr(1, ResultText, "HTTP 200", vbTextCompare) > 0 Or InStr(1, ResultText, "HTTP 201", vbTextCompare) > 0 Then
                 UploadCount = UploadCount + 1
-                ' Non-blocking AI Relevance Review for uploaded screenshot images
-                If AutoAiOn And IsReviewableImageFile(FullFilePath) Then
-                    On Error Resume Next
-                    ReviewSingleUploadedImage "BulkUpload", GetConfiguredJiraUrl(), sUsernameInput, sPasswordInput, _
-                                              CurrentIssueKey, "", FullFilePath, ""
-                    On Error GoTo UploadError
+                ' Non-blocking AI Relevance Review for ALL supported files (Image, Text, Word, PDF, Excel)
+                If AutoAiOn And IsAiReviewableEvidenceFile(FullFilePath) Then
+                    ' For split _part_2+ chunks, avoid reviewing the same logical file repeatedly
+                    Dim partTagPos As Long
+                    Dim reviewTargetPath As String
+                    reviewTargetPath = FullFilePath
+                    partTagPos = InStr(1, LCase$(fBase), "_part_", vbTextCompare)
+                    If partTagPos > 0 Then
+                        Dim origBase As String
+                        origBase = Left$(fBase, partTagPos - 1)
+                        If Dir$(FolderPath & origBase & "." & fExt) <> "" Then
+                            reviewTargetPath = FolderPath & origBase & "." & fExt
+                        ElseIf Dir$(FolderPath & origBase & ".docx") <> "" Then
+                            reviewTargetPath = FolderPath & origBase & ".docx"
+                        End If
+                    End If
+
+                    If Not ReviewedOriginals.Exists(reviewTargetPath) Then
+                        ReviewedOriginals(reviewTargetPath) = True
+                        On Error Resume Next
+                        ReviewSingleUploadedEvidence "BulkUpload", GetConfiguredJiraUrl(), sUsernameInput, sPasswordInput, _
+                                                     CurrentIssueKey, "", reviewTargetPath, ""
+                        On Error GoTo UploadError
+                    End If
                 End If
             Else
                 SkipCount = SkipCount + 1
