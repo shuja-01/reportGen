@@ -136,11 +136,13 @@ Public Sub BulkUploadEvidence()
     Dim CurrentIssueKey As String
     Dim AutoAiOn As Boolean
     Dim ReviewedOriginals As Object
+    Dim AiReviewedCount As Long
 
     Set ws = ThisWorkbook.Worksheets(SHEET_UPLOAD)
     LastRow = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
     MaxMB = GetConfiguredMaxFileMb()
     AutoAiOn = IsAiAutoReviewEnabled()
+    AiReviewedCount = 0
     If AutoAiOn Then EnsureAiReady True
     Set ReviewedOriginals = CreateObject("Scripting.Dictionary")
     ReviewedOriginals.CompareMode = vbTextCompare
@@ -243,9 +245,13 @@ Public Sub BulkUploadEvidence()
                         ' Review the original text file ONCE (smart head+tail preview) instead of per chunk
                         If splitUploaded And AutoAiOn And Not ReviewedOriginals.Exists(FullFilePath) Then
                             ReviewedOriginals(FullFilePath) = True
+                            Application.StatusBar = "Row " & CurrentRow & " - AI Relevance Check: " & FileName
+                            ws.Cells(CurrentRow, 5).Value = "AI checking: " & FileName
+                            DoEvents
                             On Error Resume Next
                             ReviewSingleUploadedEvidence "BulkUpload", GetConfiguredJiraUrl(), sUsernameInput, sPasswordInput, _
                                                          CurrentIssueKey, "", FullFilePath, ""
+                            AiReviewedCount = AiReviewedCount + 1
                             On Error GoTo UploadError
                         End If
                         GoTo NextFile
@@ -277,9 +283,13 @@ Public Sub BulkUploadEvidence()
 
                     If Not ReviewedOriginals.Exists(reviewTargetPath) Then
                         ReviewedOriginals(reviewTargetPath) = True
+                        Application.StatusBar = "Row " & CurrentRow & " - AI Relevance Check: " & FileName
+                        ws.Cells(CurrentRow, 5).Value = "AI checking: " & FileName
+                        DoEvents
                         On Error Resume Next
                         ReviewSingleUploadedEvidence "BulkUpload", GetConfiguredJiraUrl(), sUsernameInput, sPasswordInput, _
                                                      CurrentIssueKey, "", reviewTargetPath, ""
+                        AiReviewedCount = AiReviewedCount + 1
                         On Error GoTo UploadError
                     End If
                 End If
@@ -319,7 +329,15 @@ NextRow:
     Next CurrentRow
 
     Application.StatusBar = False
-    MsgBox "Bulk Upload Complete!", vbInformation, "EvidenceFlow"
+    If AiReviewedCount > 0 Then
+        EF_OpenAiAnalysisSheet
+        MsgBox "Bulk Upload Complete!" & vbCrLf & vbCrLf & _
+               "AI Relevance Check analyzed " & AiReviewedCount & " evidence file(s)." & vbCrLf & _
+               "See the 'AIAnalysis' sheet for verdicts, scores, matched steps, and gaps.", _
+               vbInformation, "EvidenceFlow"
+    Else
+        MsgBox "Bulk Upload Complete!", vbInformation, "EvidenceFlow"
+    End If
     Exit Sub
 
 UploadError:

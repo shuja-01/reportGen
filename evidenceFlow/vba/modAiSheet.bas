@@ -13,14 +13,19 @@ End Sub
 
 Public Sub EF_OpenAiAnalysisSheet()
     On Error Resume Next
-    ThisWorkbook.Worksheets(SHEET_AI).Activate
-    If Err.Number <> 0 Then
-        Err.Clear
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Worksheets(SHEET_AI)
+    If ws Is Nothing Then
         BuildAiAnalysisSheetInternal False
-        ThisWorkbook.Worksheets(SHEET_AI).Activate
+        Set ws = ThisWorkbook.Worksheets(SHEET_AI)
     End If
-    If Not ActiveWindow Is Nothing Then ActiveWindow.ScrollRow = 6
-    ThisWorkbook.Worksheets(SHEET_AI).Range("A6").Select
+    If ws Is Nothing Then Exit Sub
+    ws.Activate
+    If Not ActiveWindow Is Nothing Then
+        ActiveWindow.ScrollRow = 6
+        ActiveWindow.ScrollColumn = 1
+    End If
+    ws.Range("A6").Select
 End Sub
 
 Public Sub ClearAiAnalysisRows()
@@ -30,6 +35,12 @@ Public Sub ClearAiAnalysisRows()
     If ws Is Nothing Then Exit Sub
     If MsgBox("Clear all AI analysis rows on 'AIAnalysis'?", vbYesNo + vbQuestion, "EvidenceFlow AI") = vbYes Then
         ws.Range("A6:K10000").ClearContents
+        ws.Activate
+        If Not ActiveWindow Is Nothing Then
+            ActiveWindow.ScrollRow = 6
+            ActiveWindow.ScrollColumn = 1
+        End If
+        ws.Range("A6").Select
     End If
 End Sub
 
@@ -120,8 +131,11 @@ Public Sub BuildAiAnalysisSheetInternal(ByVal showDoneMsg As Boolean)
     If Not ActiveWindow Is Nothing Then
         ActiveWindow.SplitRow = 5
         ActiveWindow.FreezePanes = True
+        ActiveWindow.ScrollRow = 6
+        ActiveWindow.ScrollColumn = 1
     End If
     ws.Range("A5:K5").AutoFilter
+    ws.Range("A6").Select
     On Error GoTo ErrHandler
 
     Application.ScreenUpdating = prevUpdating
