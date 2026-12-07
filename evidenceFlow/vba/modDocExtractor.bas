@@ -3,11 +3,13 @@ Option Explicit
 
 ' =============================================================================
 ' modDocExtractor - 100% Built-In Office/Windows Evidence Content Extractor
-' Extracts reviewable text (and embedded images for Word/PDF) from:
-'   - Text / Logs / Data : .txt, .log, .csv, .json, .xml, .sql, .html, .htm, .md
-'   - Word & PDF         : .docx, .doc, .rtf, .pdf (text + up to 3 embedded images)
-'   - Excel Workbooks    : .xlsx, .xls, .xlsm, .xlsb (up to 5 sheets table preview)
+' Extracts reviewable text (and embedded images for DOCX) from:
 '   - Images             : .jpg, .jpeg, .png, .bmp, .gif, .webp
+'   - Text / Logs / Data : .txt, .log, .csv, .json, .xml, .sql, .html, .htm, .md
+'   - Word (.docx)       : Native Windows ZIP + MSXML (word/document.xml + word/media/*)
+'                          ZERO Word COM / ZERO Sensitivity-Label OLE hangs!
+'   - Legacy .doc / .pdf : Read-only Word text extraction (no SaveAs popup!)
+'   - Excel Workbooks    : .xlsx, .xls, .xlsm, .xlsb (read-only table preview)
 ' Zero third-party tools or external libraries.
 ' =============================================================================
 
@@ -44,8 +46,7 @@ End Function
 
 ' -----------------------------------------------------------------------------
 ' Extract clean text preview from plain-text/log/JSON/CSV/XML files
-' For large files, samples BOTH start (head) and end (tail) so headers & final
-' results/errors are both visible to the AI without exceeding token limits.
+' Samples BOTH head (60%) and tail (40%) on large files so headers & errors show.
 ' -----------------------------------------------------------------------------
 Public Function ExtractTextFilePreview(ByVal FilePath As String, Optional ByVal MaxChars As Long = 6000) As String
     On Error GoTo ErrHandler
@@ -62,7 +63,7 @@ Public Function ExtractTextFilePreview(ByVal FilePath As String, Optional ByVal 
     End If
 
     Set stm = CreateObject("ADODB.Stream")
-    stm.Type = 2 ' adTypeText
+    stm.Type = 2
     stm.Charset = "utf-8"
     stm.Open
     stm.LoadFromFile FilePath
@@ -111,7 +112,6 @@ End Function
 
 ' -----------------------------------------------------------------------------
 ' Extract structured table preview from Excel (.xlsx/.xls/.xlsm/.xlsb) files
-' Opens read-only with events & link updates disabled so external macros never run.
 ' -----------------------------------------------------------------------------
 Public Function ExtractExcelFilePreview(ByVal FilePath As String, Optional ByVal MaxChars As Long = 6000) As String
     On Error GoTo ErrHandler
@@ -146,11 +146,8 @@ Public Function ExtractExcelFilePreview(ByVal FilePath As String, Optional ByVal
     Application.ScreenUpdating = False
 
     Set wb = Workbooks.Open( _
-        FileName:=FilePath, _
-        UpdateLinks:=0, _
-        ReadOnly:=True, _
-        IgnoreReadOnlyRecommended:=True, _
-        Notify:=False)
+        FileName:=FilePath, UpdateLinks:=0, ReadOnly:=True, _
+        IgnoreReadOnlyRecommended:=True, Notify:=False)
 
     sIdx = 0
     For Each ws In wb.Worksheets
@@ -170,10 +167,7 @@ Public Function ExtractExcelFilePreview(ByVal FilePath As String, Optional ByVal
                 For c = 1 To maxC
                     On Error Resume Next
                     cellVal = Trim$(CStr(rng.Cells(r, c).Text))
-                    If Err.Number <> 0 Then
-                        Err.Clear
-                        cellVal = ""
-                    End If
+                    If Err.Number <> 0 Then Err.Clear: cellVal = ""
                     On Error GoTo ErrHandler
                     If Len(cellVal) > 80 Then cellVal = Left$(cellVal, 80) & "..."
                     If c > 1 Then rowLine = rowLine & " | "
@@ -203,9 +197,8 @@ ErrHandler:
 End Function
 
 ' -----------------------------------------------------------------------------
-' Extract text + up to MaxImages embedded screenshots from Word (.doc/.docx/.rtf)
-' or PDF (.pdf) using built-in Microsoft Word (hidden, read-only).
-' Caller must invoke CleanupTempExtractDir(OutTempDir) when finished.
+' Extract text + embedded images from Word (.docx via fast ZIP/XML!) or
+' read-only text from legacy .doc / .rtf / .pdf (ZERO SaveAs OLE popups!)
 ' -----------------------------------------------------------------------------
 Public Function ExtractWordOrPdfContent( _
     ByVal FilePath As String, _
@@ -215,30 +208,158 @@ Public Function ExtractWordOrPdfContent( _
     ByRef OutImagePaths As Collection, _
     ByRef OutTempDir As String _
 ) As Boolean
-    On Error GoTo ErrHandler
-
-    Dim wdApp As Object
-    Dim wdDoc As Object
-    Dim fso As Object
-    Dim rawText As String
-    Dim shapeCount As Long
-    Dim tempHtml As String
-    Dim subFld As Object
-    Dim f As Object
-    Dim fSize As Long
-
-    ExtractWordOrPdfContent = False
+    Dim ext As String
     OutText = ""
     OutTempDir = ""
     Set OutImagePaths = New Collection
 
     If Dir$(FilePath) = "" Then Exit Function
+    ext = LCase$(Mid$(FilePath, InStrRev(FilePath, ".") + 1))
 
+    ' Fast, OLE-free DOCX extraction via Windows Shell ZIP + MSXML
+    If ext = "docx" Then
+        If ExtractDocxViaZip(FilePath, MaxChars, MaxImages, OutText, OutImagePaths, OutTempDir) Then
+            ExtractWordOrPdfContent = True
+            Exit Function
+        End If
+    End If
+
+    ' Fallback for legacy .doc / .rtf / .pdf (read-only text, NO SaveAs2!)
+    ExtractWordOrPdfContent = ExtractLegacyWordOrPdfTextOnly(FilePath, MaxChars, OutText)
+End Function
+
+' -----------------------------------------------------------------------------
+' Native Windows ZIP + MSXML DOCX Extractor (Zero Word COM, Zero OLE hangs!)
+' Reads word/document.xml for text & word/media/* for up to MaxImages images.
+' -----------------------------------------------------------------------------
+Private Function ExtractDocxViaZip( _
+    ByVal DocxPath As String, _
+    ByVal MaxChars As Long, _
+    ByVal MaxImages As Long, _
+    ByRef OutText As String, _
+    ByRef OutImagePaths As Collection, _
+    ByRef OutTempDir As String _
+) As Boolean
+    On Error GoTo ErrHandler
+
+    Dim fso As Object
+    Dim shApp As Object
+    Dim zipPath As Variant
+    Dim outDir As Variant
+    Dim srcNs As Object
+    Dim dstNs As Object
+    Dim waitUntil As Date
+    Dim docXmlPath As String
+    Dim mediaDir As String
+
+    ExtractDocxViaZip = False
+    Set fso = CreateObject("Scripting.FileSystemObject")
+
+    OutTempDir = Environ$("TEMP") & "\EF_Docx_" & Format$(Now, "yyyyMMddHHmmss") & "_" & CLng(Timer * 100)
+    fso.CreateFolder OutTempDir
+    outDir = OutTempDir & "\unpacked"
+    fso.CreateFolder CStr(outDir)
+    zipPath = OutTempDir & "\doc.zip"
+    fso.CopyFile DocxPath, CStr(zipPath), True
+
+    Set shApp = CreateObject("Shell.Application")
+    Set srcNs = shApp.NameSpace(zipPath)
+    Set dstNs = shApp.NameSpace(outDir)
+    If srcNs Is Nothing Or dstNs Is Nothing Then GoTo CleanExit
+    If srcNs.Items.Count = 0 Then GoTo CleanExit
+
+    ' 4 (no progress UI) + 16 (Yes to All) + 1024 (no error UI) = 1044
+    dstNs.CopyHere srcNs.Items, 1044
+
+    docXmlPath = CStr(outDir) & "\word\document.xml"
+    waitUntil = DateAdd("s", 5, Now)
+    Do While Dir$(docXmlPath) = "" And Now < waitUntil
+        DoEvents
+    Loop
+
+    If Dir$(docXmlPath) <> "" Then
+        OutText = ParseDocxDocumentXml(docXmlPath, MaxChars)
+    End If
+
+    mediaDir = CStr(outDir) & "\word\media"
+    If MaxImages > 0 And fso.FolderExists(mediaDir) Then
+        CollectExtractedImages fso.GetFolder(mediaDir), MaxImages, OutImagePaths
+    End If
+
+    ExtractDocxViaZip = (Trim$(OutText) <> "" Or OutImagePaths.Count > 0)
+
+CleanExit:
+    Set dstNs = Nothing
+    Set srcNs = Nothing
+    Set shApp = Nothing
+    Set fso = Nothing
+    Exit Function
+
+ErrHandler:
+    ExtractDocxViaZip = False
+    Resume CleanExit
+End Function
+
+Private Function ParseDocxDocumentXml(ByVal XmlPath As String, ByVal MaxChars As Long) As String
+    On Error GoTo ErrHandler
+    Dim xmlDoc As Object
+    Dim pNodes As Object
+    Dim pNode As Object
+    Dim sb As String
+    Dim pText As String
+
+    Set xmlDoc = CreateObject("MSXML2.DOMDocument")
+    xmlDoc.async = False
+    xmlDoc.validateOnParse = False
+    If Not xmlDoc.Load(XmlPath) Then Exit Function
+
+    Set pNodes = xmlDoc.getElementsByTagName("w:p")
+    For Each pNode In pNodes
+        pText = Trim$(CStr(pNode.text))
+        If pText <> "" Then
+            sb = sb & pText & vbCrLf
+            If Len(sb) >= MaxChars * 2 Then Exit For
+        End If
+    Next pNode
+
+    sb = SanitizeExtractedText(sb)
+    If Len(sb) > MaxChars Then
+        ParseDocxDocumentXml = Left$(sb, CLng(MaxChars * 0.6)) & vbCrLf & _
+                               "...[middle truncated]..." & vbCrLf & _
+                               Right$(sb, MaxChars - CLng(MaxChars * 0.6))
+    Else
+        ParseDocxDocumentXml = sb
+    End If
+    Set xmlDoc = Nothing
+    Exit Function
+
+ErrHandler:
+    Set xmlDoc = Nothing
+    ParseDocxDocumentXml = ""
+End Function
+
+' -----------------------------------------------------------------------------
+' Read-Only Legacy .doc / .rtf / .pdf Text Extractor (NO SaveAs2 -> no MIP hang)
+' -----------------------------------------------------------------------------
+Private Function ExtractLegacyWordOrPdfTextOnly( _
+    ByVal FilePath As String, _
+    ByVal MaxChars As Long, _
+    ByRef OutText As String _
+) As Boolean
+    On Error GoTo ErrHandler
+
+    Dim wdApp As Object
+    Dim wdDoc As Object
+    Dim rawText As String
+
+    ExtractLegacyWordOrPdfTextOnly = False
     Set wdApp = CreateObject("Word.Application")
     wdApp.Visible = False
     wdApp.DisplayAlerts = 0
+    On Error Resume Next
+    wdApp.AutomationSecurity = 3 ' msoAutomationSecurityForceDisable
+    On Error GoTo ErrHandler
 
-    ' ConfirmConversions:=False, ReadOnly:=True (natively opens .docx, .doc, .rtf, and .pdf!)
     Set wdDoc = wdApp.Documents.Open(FilePath, False, True)
     rawText = SanitizeExtractedText(CStr(wdDoc.Content.Text))
 
@@ -250,32 +371,7 @@ Public Function ExtractWordOrPdfContent( _
         OutText = rawText
     End If
 
-    shapeCount = 0
-    On Error Resume Next
-    shapeCount = wdDoc.InlineShapes.Count + wdDoc.Shapes.Count
-    On Error GoTo ErrHandler
-
-    ' Export embedded screenshots via Word Filtered HTML (format 10) if images exist
-    If shapeCount > 0 And MaxImages > 0 Then
-        Set fso = CreateObject("Scripting.FileSystemObject")
-        OutTempDir = Environ$("TEMP") & "\EF_DocImg_" & Format$(Now, "yyyyMMddHHmmss") & "_" & CLng(Timer * 100)
-        If Not fso.FolderExists(OutTempDir) Then fso.CreateFolder OutTempDir
-        tempHtml = OutTempDir & "\extracted.htm"
-
-        On Error Resume Next
-        wdDoc.SaveAs2 FileName:=tempHtml, FileFormat:=10 ' wdFormatFilteredHTML
-        On Error GoTo ErrHandler
-
-        If fso.FolderExists(OutTempDir) Then
-            CollectExtractedImages fso.GetFolder(OutTempDir), MaxImages, OutImagePaths
-            For Each subFld In fso.GetFolder(OutTempDir).SubFolders
-                If OutImagePaths.Count >= MaxImages Then Exit For
-                CollectExtractedImages subFld, MaxImages, OutImagePaths
-            Next subFld
-        End If
-    End If
-
-    ExtractWordOrPdfContent = (Trim$(OutText) <> "" Or OutImagePaths.Count > 0)
+    ExtractLegacyWordOrPdfTextOnly = (Trim$(OutText) <> "")
 
 CleanExit:
     On Error Resume Next
@@ -283,11 +379,10 @@ CleanExit:
     If Not wdApp Is Nothing Then wdApp.Quit
     Set wdDoc = Nothing
     Set wdApp = Nothing
-    Set fso = Nothing
     Exit Function
 
 ErrHandler:
-    ExtractWordOrPdfContent = False
+    ExtractLegacyWordOrPdfTextOnly = False
     Resume CleanExit
 End Function
 
@@ -298,7 +393,6 @@ Private Sub CollectExtractedImages(ByVal fld As Object, ByVal MaxImages As Long,
         If TargetCol.Count >= MaxImages Then Exit For
         If GetEvidenceCategory(f.Path) = "IMAGE" Then
             fSize = FileLen(f.Path)
-            ' Ignore tiny bullet/icon images (<5KB) and oversized >2.5MB blobs
             If fSize >= 5120 And fSize <= 2621440 Then
                 TargetCol.Add f.Path
             End If
@@ -319,7 +413,7 @@ Private Function SanitizeExtractedText(ByVal rawText As String) As String
     Dim s As String
     s = rawText
     s = Replace$(s, Chr$(0), "")
-    s = Replace$(s, Chr$(7), " | ") ' Word table cell marker
+    s = Replace$(s, Chr$(7), " | ")
     s = Replace$(s, Chr$(12), vbCrLf)
     s = Replace$(s, vbCrLf, vbLf)
     s = Replace$(s, vbCr, vbLf)
