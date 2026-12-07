@@ -83,6 +83,8 @@ Public Sub BuildAiAnalysisSheetInternal(ByVal showDoneMsg As Boolean)
     AddAiBtn ws, "btnAiTest", "Test AI Connection", "TestAiConnection", 462, ws.Range("A3").Top + 4, 135, 26, RGB(71, 85, 105)
     AddAiBtn ws, "btnAiClear", "Clear Table", "ClearAiAnalysisRows", 608, ws.Range("A3").Top + 4, 105, 26, RGB(185, 28, 28)
     AddAiBtn ws, "btnAiStart", "Back to Start ->", "EF_GoToStartSheet", 724, ws.Range("A3").Top + 4, 125, 26, RGB(79, 70, 229)
+    PlaceToggleButtonOnSheet ws, 860, ws.Range("A3").Top + 4, 120, 26
+    SyncAiToggleButtons
 
     ' Row 5: Analysis Table Headers
     ws.Range("A5:K5").Value = Array( _

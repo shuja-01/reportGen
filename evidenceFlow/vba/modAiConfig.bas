@@ -64,6 +64,130 @@ Public Function IsAiAutoReviewEnabled() As Boolean
     End If
 End Function
 
+' -----------------------------------------------------------------------------
+' 1-Click User Toggle for AI Relevance Check (ON <-> OFF)
+' Updates Config!B6 & B9 and syncs button label/color across all sheets!
+' -----------------------------------------------------------------------------
+Public Sub ToggleAiRelevanceCheck()
+    On Error GoTo ErrHandler
+    Dim newEnabled As Boolean
+    Dim wsCfg As Worksheet
+
+    newEnabled = Not IsAiAutoReviewEnabled()
+    Set wsCfg = ThisWorkbook.Worksheets(SHEET_CONFIG)
+    wsCfg.Range(CFG_AI_ENABLED).Value = IIf(newEnabled, "Yes", "No")
+    wsCfg.Range(CFG_AI_AUTO_REVIEW).Value = IIf(newEnabled, "Yes", "No")
+
+    SyncAiToggleButtons
+    Application.StatusBar = "EvidenceFlow: AI Relevance Check turned " & IIf(newEnabled, "ON", "OFF")
+    Exit Sub
+
+ErrHandler:
+    MsgBox "Could not toggle AI Relevance Check: " & Err.Description, vbExclamation, "EvidenceFlow AI"
+End Sub
+
+Public Sub SetAiRelevanceState(ByVal enableAi As Boolean)
+    On Error Resume Next
+    Dim wsCfg As Worksheet
+    Set wsCfg = ThisWorkbook.Worksheets(SHEET_CONFIG)
+    If Not wsCfg Is Nothing Then
+        wsCfg.Range(CFG_AI_ENABLED).Value = IIf(enableAi, "Yes", "No")
+        wsCfg.Range(CFG_AI_AUTO_REVIEW).Value = IIf(enableAi, "Yes", "No")
+    End If
+    SyncAiToggleButtons
+End Sub
+
+Public Sub SyncAiToggleButtons()
+    On Error Resume Next
+    Dim isOn As Boolean
+    Dim captionTxt As String
+    Dim bgCol As Long
+    Dim sheetNames As Variant
+    Dim sName As Variant
+    Dim ws As Worksheet
+    Dim shp As Shape
+
+    isOn = IsAiAutoReviewEnabled()
+    captionTxt = IIf(isOn, "AI Check: ON", "AI Check: OFF")
+    bgCol = IIf(isOn, RGB(22, 128, 60), RGB(100, 116, 139))
+
+    sheetNames = Array(SHEET_UPLOAD, SHEET_MANUAL, SHEET_AI)
+    For Each sName In sheetNames
+        Set ws = ThisWorkbook.Worksheets(CStr(sName))
+        If Not ws Is Nothing Then
+            For Each shp In ws.Shapes
+                If shp.Name = "btnAiToggle" Then
+                    shp.Fill.ForeColor.RGB = bgCol
+                    shp.TextFrame2.TextRange.Text = captionTxt
+                End If
+            Next shp
+        End If
+        Set ws = Nothing
+    Next sName
+End Sub
+
+' -----------------------------------------------------------------------------
+' Run via Alt+F8 anytime to add/refresh the 1-click AI Check ON/OFF toggle on
+' EvidenceUpload, ManualExecution, and AIAnalysis without resetting any data!
+' -----------------------------------------------------------------------------
+Public Sub AddAiToggleButtons()
+    On Error GoTo ErrHandler
+    Dim ws As Worksheet
+
+    On Error Resume Next
+    Set ws = ThisWorkbook.Worksheets(SHEET_UPLOAD)
+    On Error GoTo ErrHandler
+    If Not ws Is Nothing Then
+        PlaceToggleButtonOnSheet ws, ws.Range("I14").Left, ws.Range("I14").Top, 165, 26
+    End If
+
+    Set ws = Nothing
+    On Error Resume Next
+    Set ws = ThisWorkbook.Worksheets(SHEET_MANUAL)
+    On Error GoTo ErrHandler
+    If Not ws Is Nothing Then
+        PlaceToggleButtonOnSheet ws, 837, ws.Range("A12").Top, 125, 28
+    End If
+
+    Set ws = Nothing
+    On Error Resume Next
+    Set ws = ThisWorkbook.Worksheets(SHEET_AI)
+    On Error GoTo ErrHandler
+    If Not ws Is Nothing Then
+        PlaceToggleButtonOnSheet ws, 860, ws.Range("A3").Top + 4, 120, 26
+    End If
+
+    SyncAiToggleButtons
+    MsgBox "1-click 'AI Check: ON / OFF' toggle button added to EvidenceUpload, ManualExecution, and AIAnalysis!", _
+           vbInformation, "EvidenceFlow AI Toggle"
+    Exit Sub
+
+ErrHandler:
+    MsgBox "Error adding AI toggle buttons: " & Err.Description, vbExclamation, "EvidenceFlow AI"
+End Sub
+
+Public Sub PlaceToggleButtonOnSheet( _
+    ByVal ws As Worksheet, ByVal lPos As Double, ByVal tPos As Double, _
+    ByVal w As Double, ByVal h As Double _
+)
+    On Error Resume Next
+    ws.Shapes("btnAiToggle").Delete
+    On Error GoTo 0
+
+    Dim shp As Shape
+    Set shp = ws.Shapes.AddShape(msoShapeRoundedRectangle, lPos, tPos, w, h)
+    With shp
+        .Name = "btnAiToggle"
+        .Line.Visible = msoFalse
+        .TextFrame2.TextRange.Font.Fill.ForeColor.RGB = RGB(255, 255, 255)
+        .TextFrame2.TextRange.Font.Bold = msoTrue
+        .TextFrame2.TextRange.Font.Size = 9.5
+        .TextFrame2.VerticalAnchor = msoAnchorMiddle
+        .TextFrame2.TextRange.ParagraphFormat.Alignment = msoAlignCenter
+        .OnAction = "ToggleAiRelevanceCheck"
+    End With
+End Sub
+
 Public Function GetAiBaseUrl() As String
     Dim urlVal As String
     urlVal = Trim$(ADMIN_AI_BASE_URL)

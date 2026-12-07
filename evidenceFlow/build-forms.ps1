@@ -42,7 +42,7 @@ function Build-AllEvidenceFlowForms {
     $f1.Name = "frmCredentials"
     $f1.Properties.Item("Caption").Value = "Upload Evidences in Bulk"
     $f1.Properties.Item("Width").Value = 410
-    $f1.Properties.Item("Height").Value = 295
+    $f1.Properties.Item("Height").Value = 320
     $d1 = $f1.Designer
 
     $t1 = Add-FormCtrl $d1 "Forms.Label.1" "lblTitle" 18 12 365 24 "BULK EVIDENCE UPLOADER" $true
@@ -58,10 +58,11 @@ function Build-AllEvidenceFlowForms {
     Add-FormCtrl $d1 "Forms.TextBox.1" "txtUsername" 18 154 365 22 | Out-Null
     Add-FormCtrl $d1 "Forms.Label.1" "lblPass" 18 184 160 16 "Jira Password (Masked):" $true | Out-Null
     Add-FormCtrl $d1 "Forms.TextBox.1" "txtPassword" 18 202 365 22 "" $false "*" | Out-Null
+    Add-FormCtrl $d1 "Forms.CheckBox.1" "chkAiRelevance" 18 228 280 18 "Run AI Relevance Check on uploaded evidences" $true | Out-Null
 
-    Add-FormCtrl $d1 "Forms.CommandButton.1" "btnGetExecutionIDs" 18 236 125 28 "Get Execution IDs" $true | Out-Null
-    Add-FormCtrl $d1 "Forms.CommandButton.1" "btnUploadEvidence" 153 236 135 28 "Upload Evidence" $true | Out-Null
-    Add-FormCtrl $d1 "Forms.CommandButton.1" "btnCancel" 298 236 85 28 "Cancel" | Out-Null
+    Add-FormCtrl $d1 "Forms.CommandButton.1" "btnGetExecutionIDs" 18 256 125 28 "Get Execution IDs" $true | Out-Null
+    Add-FormCtrl $d1 "Forms.CommandButton.1" "btnUploadEvidence" 153 256 135 28 "Upload Evidence" $true | Out-Null
+    Add-FormCtrl $d1 "Forms.CommandButton.1" "btnCancel" 298 256 85 28 "Cancel" | Out-Null
 
     if ($f1.CodeModule.CountOfLines -gt 0) { $f1.CodeModule.DeleteLines(1, $f1.CodeModule.CountOfLines) }
     $f1.CodeModule.AddFromFile((Join-Path $FormsDir "frmCredentials_code.txt"))
@@ -108,7 +109,7 @@ function Build-AllEvidenceFlowForms {
     $f3.Name = "frmManualExecution"
     $f3.Properties.Item("Caption").Value = "Manual Test Evidence Uploader"
     $f3.Properties.Item("Width").Value = 470
-    $f3.Properties.Item("Height").Value = 385
+    $f3.Properties.Item("Height").Value = 410
     $d3 = $f3.Designer
 
     $t3 = Add-FormCtrl $d3 "Forms.Label.1" "lblManTitle" 18 10 430 22 "MANUAL TEST EXECUTION" $true
@@ -142,6 +143,7 @@ function Build-AllEvidenceFlowForms {
 
     Add-FormCtrl $d3 "Forms.Label.1" "lblManComm" 18 306 200 14 "Execution Comment (Optional):" $true | Out-Null
     Add-FormCtrl $d3 "Forms.TextBox.1" "txtManualExecutionComment" 18 322 425 36 "" $false "" $true | Out-Null
+    Add-FormCtrl $d3 "Forms.CheckBox.1" "chkManualAiRelevance" 18 364 320 18 "Run AI Relevance Check on Stop Execution" $true | Out-Null
 
     if ($f3.CodeModule.CountOfLines -gt 0) { $f3.CodeModule.DeleteLines(1, $f3.CodeModule.CountOfLines) }
     $f3.CodeModule.AddFromFile((Join-Path $FormsDir "frmManualExecution_code.txt"))

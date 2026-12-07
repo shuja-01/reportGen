@@ -201,6 +201,8 @@ Private Sub BuildEvidenceUploadSheet(ByVal ws As Worksheet)
     AddBtn ws, "btnUpLogin", "3. Login (Masked)", "Sheet_BulkLogin", bx, ws.Range("I8").Top, 165, 26, RGB(71, 85, 105)
     AddBtn ws, "btnUpExec", "4. Get Execution IDs", "GetExecutionIDs", bx, ws.Range("I10").Top, 165, 26, RGB(15, 118, 110)
     AddBtn ws, "btnUpRun", "5. Upload Evidences", "BulkUploadEvidence", bx, ws.Range("I12").Top, 165, 26, RGB(22, 128, 60)
+    PlaceToggleButtonOnSheet ws, bx, ws.Range("I14").Top, 165, 26
+    SyncAiToggleButtons
 
     On Error Resume Next
     ws.Activate
@@ -292,6 +294,8 @@ Private Sub BuildManualExecutionSheet(ByVal ws As Worksheet)
     AddBtn ws, "btnManStart", "3. Start Execution", "Sheet_StartManualExecution", 339, t, 145, 28, RGB(3, 105, 161)
     AddBtn ws, "btnManUp", "4. Upload Clipboard Now", "Sheet_UploadClipboardNow", 495, t, 175, 28, RGB(22, 128, 60)
     AddBtn ws, "btnManStop", "5. Stop Execution", "Sheet_StopManualExecution", 681, t, 145, 28, RGB(185, 28, 28)
+    PlaceToggleButtonOnSheet ws, 837, t, 125, 28
+    SyncAiToggleButtons
 End Sub
 
 Private Sub StyleBanner(ByVal rng As Range, ByVal bg As Long, ByVal fg As Long, ByVal fSize As Long)

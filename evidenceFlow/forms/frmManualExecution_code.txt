@@ -24,6 +24,11 @@ Private Sub UserForm_Initialize()
     Me.lblManualScreenshotCount.Caption = "Screenshots uploaded: 0"
     Me.lblManualExecutionStatus.Caption = "No active execution. Enter credentials and Jira Issue Key."
     Me.lblManualMonitorStatus.Caption = "Screenshot monitoring: OFF"
+    Me.chkManualAiRelevance.Value = IsAiAutoReviewEnabled()
+End Sub
+
+Private Sub chkManualAiRelevance_Click()
+    SetAiRelevanceState CBool(Me.chkManualAiRelevance.Value)
 End Sub
 
 Private Sub btnFetchManualExecutionId_Click()
