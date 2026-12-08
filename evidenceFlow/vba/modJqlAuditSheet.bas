@@ -125,7 +125,7 @@ Public Sub BuildJqlAuditSheetInternal(ByVal showDoneMsg As Boolean)
 
     ' Row 2: Live KPI Strip
     ws.Range("A2").Value = "Files Audited:"
-    ws.Range("B2").Formula = "=COUNTIFS(H11:H10000,""<>"""",I11:I10000,""<>NO EVIDENCE"")"
+    ws.Range("B2").Formula = "=COUNTIFS(H11:H10000,""<>"",I11:I10000,""<>NO EVIDENCE"")"
     ws.Range("C2").Value = "Relevant:"
     ws.Range("D2").Formula = "=COUNTIF(I11:I10000,""RELEVANT"")"
     ws.Range("E2").Value = "Partial:"
