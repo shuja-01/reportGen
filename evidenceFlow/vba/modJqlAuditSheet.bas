@@ -185,6 +185,12 @@ Public Sub BuildJqlAuditSheetInternal(ByVal showDoneMsg As Boolean)
     ws.Range("B6").Validation.Delete
     ws.Range("B6").Validation.Add Type:=xlValidateList, AlertStyle:=xlValidAlertInformation, _
         Formula1:="Zephyr + Jira (All),Zephyr Execution + Steps,Zephyr Execution Only,Jira Issue Only"
+    ws.Range("D6").Validation.Delete
+    ws.Range("D6").Validation.Add Type:=xlValidateList, AlertStyle:=xlValidAlertInformation, _
+        Formula1:="25,50,100,ALL"
+    ws.Range("F6").Validation.Delete
+    ws.Range("F6").Validation.Add Type:=xlValidateList, AlertStyle:=xlValidAlertInformation, _
+        Formula1:="10,20,50,ALL"
     On Error GoTo ErrHandler
     RefreshJqlLoginStatus ws
 

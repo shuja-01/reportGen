@@ -36,12 +36,16 @@ Public Function SearchJiraIssuesByJql( _
     OutErrorMsg = ""
 
     If Right$(JiraUrl, 1) = "/" Then JiraUrl = Left$(JiraUrl, Len(JiraUrl) - 1)
-    If MaxIssues <= 0 Then MaxIssues = 25
 
+    ' MaxIssues <= 0 means ALL (paginate until every matching Jira issue is fetched)
     startAt = 0
-    Do While OutIssues.Count < MaxIssues
-        pageSize = MaxIssues - OutIssues.Count
-        If pageSize > 50 Then pageSize = 50
+    Do While (MaxIssues <= 0) Or (OutIssues.Count < MaxIssues)
+        If MaxIssues <= 0 Then
+            pageSize = 50
+        Else
+            pageSize = MaxIssues - OutIssues.Count
+            If pageSize > 50 Then pageSize = 50
+        End If
 
         reqBody = "{""jql"":""" & EscapeManualJson(Trim$(JqlQuery)) & """," & _
                   """startAt"":" & startAt & "," & _
@@ -75,7 +79,7 @@ Public Function SearchJiraIssuesByJql( _
             If Not issueDict Is Nothing Then
                 If CStr(issueDict("key")) <> "" Then OutIssues.Add issueDict
             End If
-            If OutIssues.Count >= MaxIssues Then Exit For
+            If MaxIssues > 0 And OutIssues.Count >= MaxIssues Then Exit For
         Next issueRaw
 
         startAt = startAt + issueObjs.Count

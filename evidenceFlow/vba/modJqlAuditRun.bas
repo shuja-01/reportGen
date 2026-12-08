@@ -61,8 +61,8 @@ Public Sub RunJqlEvidenceRelevanceAudit()
     scopeMode = Trim$(CStr(ws.Range("B6").Value))
     If scopeMode = "" Then scopeMode = "Zephyr + Jira (All)"
 
-    maxCases = ReadPositiveLong(ws.Range("D6").Value, 25, 500)
-    maxFilesPerCase = ReadPositiveLong(ws.Range("F6").Value, 10, 50)
+    maxCases = ParseLimitSetting(ws.Range("D6").Value, 25)
+    maxFilesPerCase = ParseLimitSetting(ws.Range("F6").Value, 10)
 
     ws.Range("G6").Value = "Audit Status: Searching Jira with JQL..."
     DoEvents
@@ -198,7 +198,7 @@ Private Sub AuditSingleTestCase( _
 
     attIdx = 0
     For Each att In attachments
-        If attIdx >= MaxFilesPerCase Then Exit For
+        If MaxFilesPerCase > 0 And attIdx >= MaxFilesPerCase Then Exit For
         fName = CStr(att("fileName"))
 
         ' Skip redundant _part_2+ split chunks when earlier part was already reviewed
@@ -352,15 +352,21 @@ Private Function ShouldSkipDuplicateSplitAttachment(ByVal FileName As String, By
     ShouldSkipDuplicateSplitAttachment = False
 End Function
 
-Private Function ReadPositiveLong(ByVal RawVal As Variant, ByVal DefaultVal As Long, ByVal MaxAllowed As Long) As Long
+' Returns 0 when user selects "ALL" (unlimited); otherwise positive limit or DefaultVal
+Private Function ParseLimitSetting(ByVal RawVal As Variant, ByVal DefaultVal As Long) As Long
+    Dim txt As String
+    txt = UCase$(Trim$(CStr(RawVal)))
+    If txt = "ALL" Then
+        ParseLimitSetting = 0
+        Exit Function
+    End If
     If IsNumeric(RawVal) Then
         Dim v As Long
-        v = CLng(Val(CStr(RawVal)))
+        v = CLng(Val(txt))
         If v > 0 Then
-            If v > MaxAllowed Then v = MaxAllowed
-            ReadPositiveLong = v
+            ParseLimitSetting = v
             Exit Function
         End If
     End If
-    ReadPositiveLong = DefaultVal
+    ParseLimitSetting = DefaultVal
 End Function
