@@ -111,13 +111,24 @@ Public Function AnalyzeEvidenceFileWithAi( _
             End If
 
         Case "EXCEL"
-            extractedText = ExtractExcelFilePreview(FilePath, 6000)
-            If Trim$(extractedText) = "" Then
+            If Not ExtractExcelContent(FilePath, 5000, 3, extractedText, embeddedImgs, tempDir) Then
                 OutVerdict = "NOT RELEVANT"
                 OutScore = 0
                 OutReason = "Excel evidence workbook appears empty or unreadable"
                 AnalyzeEvidenceFileWithAi = True
                 GoTo CleanExit
+            End If
+            If Not embeddedImgs Is Nothing Then
+                For Each imgPathItem In embeddedImgs
+                    b64Img = EncodeFileToBase64(CStr(imgPathItem))
+                    If b64Img <> "" Then
+                        mimeType = GetImageMimeType(CStr(imgPathItem))
+                        imgItemsJson = imgItemsJson & ",{""type"":""image_url"",""image_url"":{""url"":""data:" & mimeType & ";base64," & b64Img & """}}"
+                    End If
+                Next imgPathItem
+                If Trim$(extractedText) = "" And embeddedImgs.Count > 0 Then
+                    extractedText = "(Excel workbook contains " & embeddedImgs.Count & " embedded image(s)/screenshot(s) attached for visual inspection.)"
+                End If
             End If
 
         Case "WORD", "PDF"

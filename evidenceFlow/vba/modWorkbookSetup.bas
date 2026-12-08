@@ -28,6 +28,7 @@ Public Sub InitializeEvidenceFlowWorkbook()
     BuildEvidenceCreatorSheet wsCreator
     BuildManualExecutionSheet wsManual
     BuildAiAnalysisSheetInternal False
+    BuildJqlAuditSheetInternal False
     BuildHowToUseGuideInternal False
     EnsureEvidenceFlowCreatorMark
 
@@ -77,7 +78,8 @@ Private Sub BuildStartSheet(ByVal ws As Worksheet)
         Array("1. Evidence Creator", "Create Word (.docx) evidence live while testing", "Capture screenshots via 1-key [F8] or clipboard into <RootFolder>\<JiraKey>\*.docx", "Local Word .docx in Jira subfolder", ""), _
         Array("2. Manual Test Execution", "Live screenshot upload to Zephyr + optional Word doc", "Snap & upload screenshots live via [F8], update PASS/FAIL, export Word doc & run AI Review", "Live Zephyr attachments + .docx + AI Review", ""), _
         Array("3. Bulk Evidence Uploader", "Upload folder-based evidences in bulk to Zephyr", "Load Jira issue folders, normalize >2MB Word/Text files, fetch Execution IDs, upload & update results", "Bulk Zephyr attachments + PASS/FAIL update", ""), _
-        Array("4. AI Relevance Analysis", "Audit uploaded screenshots against Jira Test Steps", "Fetches Jira Test Case + Zephyr Test Steps and uses internal Vision AI to score screenshot relevance", "AIAnalysis tab with KPIs & matched steps", "") _
+        Array("4. AI Relevance Analysis", "Audit uploaded evidences against Jira Test Steps", "Fetches Jira Test Case + Zephyr Test Steps and uses internal Vision AI to score relevance (Images, Word, Excel, Text, PDF)", "AIAnalysis tab with KPIs & matched steps", ""), _
+        Array("5. JQL Evidence Audit", "Audit already-attached Jira/Zephyr evidences by JQL", "Enter any JQL query to fetch test steps + attached evidences (Images, Word, Excel+Images, Text, PDF) and audit them with AI", "JQLAudit tab with verdicts, scores & gaps", "") _
     )
 
     Dim i As Long
@@ -93,7 +95,7 @@ Private Sub BuildStartSheet(ByVal ws As Worksheet)
         ws.Range(ws.Cells(r, 1), ws.Cells(r, 5)).VerticalAlignment = xlCenter
         ws.Rows(r).RowHeight = 36
     Next i
-    ApplyBorders ws.Range("A4:E8")
+    ApplyBorders ws.Range("A4:E9")
 
     ws.Columns("A").ColumnWidth = 26
     ws.Columns("B").ColumnWidth = 34
@@ -105,9 +107,10 @@ Private Sub BuildStartSheet(ByVal ws As Worksheet)
     AddBtn ws, "btnLaunchManual", "Open Manual Execution", "LaunchManualExecution", ws.Range("E6").Left + 6, ws.Range("E6").Top + 4, 155, 28, RGB(15, 118, 110)
     AddBtn ws, "btnLaunchBulk", "Open Bulk Uploader", "LaunchEvidenceUploader", ws.Range("E7").Left + 6, ws.Range("E7").Top + 4, 155, 28, RGB(22, 128, 60)
     AddBtn ws, "btnLaunchAi", "Open AI Analysis", "EF_OpenAiAnalysisSheet", ws.Range("E8").Left + 6, ws.Range("E8").Top + 4, 155, 28, RGB(126, 34, 206)
+    AddBtn ws, "btnLaunchJqlAudit", "Open JQL Audit", "EF_OpenJqlAuditSheet", ws.Range("E9").Left + 6, ws.Range("E9").Top + 4, 155, 28, RGB(180, 83, 9)
 
     Dim bTop As Double
-    bTop = ws.Range("A10").Top
+    bTop = ws.Range("A11").Top
     AddBtn ws, "btnOpenGuide", "How to Use Guide", "EF_OpenHowToUseGuide", 12, bTop, 160, 28, RGB(79, 70, 229)
     AddBtn ws, "btnOpenConfig", "Configure Jira URL", "EF_GoToConfigSheet", 184, bTop, 160, 28, RGB(71, 85, 105)
     AddBtn ws, "btnCreatorMark", "Version Info", "CreatorMarkButton", 356, bTop, 130, 28, RGB(120, 120, 120)

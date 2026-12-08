@@ -9,7 +9,8 @@ Option Explicit
 '   - Word (.docx)       : Native Windows ZIP + MSXML (word/document.xml + word/media/*)
 '                          ZERO Word COM / ZERO Sensitivity-Label OLE hangs!
 '   - Legacy .doc / .pdf : Read-only Word text extraction (no SaveAs popup!)
-'   - Excel Workbooks    : .xlsx, .xls, .xlsm, .xlsb (read-only table preview)
+'   - Excel Workbooks    : Handled by modExcelExtractor (.xlsx/.xlsm ZIP+XML
+'                          cell tables + embedded images in xl/media/*!)
 ' Zero third-party tools or external libraries.
 ' =============================================================================
 
@@ -110,91 +111,7 @@ ErrHandler:
     ReadTextFallback = ""
 End Function
 
-' -----------------------------------------------------------------------------
-' Extract structured table preview from Excel (.xlsx/.xls/.xlsm/.xlsb) files
-' -----------------------------------------------------------------------------
-Public Function ExtractExcelFilePreview(ByVal FilePath As String, Optional ByVal MaxChars As Long = 6000) As String
-    On Error GoTo ErrHandler
-
-    Dim prevEvents As Boolean
-    Dim prevAlerts As Boolean
-    Dim prevUpdating As Boolean
-    Dim wb As Workbook
-    Dim ws As Worksheet
-    Dim rng As Range
-    Dim sIdx As Long
-    Dim maxR As Long
-    Dim maxC As Long
-    Dim r As Long
-    Dim c As Long
-    Dim rowLine As String
-    Dim cellVal As String
-    Dim outText As String
-
-    If Dir$(FilePath) = "" Then Exit Function
-    If LCase$(FilePath) = LCase$(ThisWorkbook.FullName) Then
-        ExtractExcelFilePreview = "(Skipped: active tool workbook)"
-        Exit Function
-    End If
-
-    prevEvents = Application.EnableEvents
-    prevAlerts = Application.DisplayAlerts
-    prevUpdating = Application.ScreenUpdating
-
-    Application.EnableEvents = False
-    Application.DisplayAlerts = False
-    Application.ScreenUpdating = False
-
-    Set wb = Workbooks.Open( _
-        FileName:=FilePath, UpdateLinks:=0, ReadOnly:=True, _
-        IgnoreReadOnlyRecommended:=True, Notify:=False)
-
-    sIdx = 0
-    For Each ws In wb.Worksheets
-        sIdx = sIdx + 1
-        If sIdx > 5 Or Len(outText) >= MaxChars Then Exit For
-
-        outText = outText & "=== Sheet: " & ws.Name & " ===" & vbCrLf
-        Set rng = ws.UsedRange
-        If Not rng Is Nothing Then
-            maxR = rng.Rows.Count
-            maxC = rng.Columns.Count
-            If maxR > 40 Then maxR = 40
-            If maxC > 15 Then maxC = 15
-
-            For r = 1 To maxR
-                rowLine = ""
-                For c = 1 To maxC
-                    On Error Resume Next
-                    cellVal = Trim$(CStr(rng.Cells(r, c).Text))
-                    If Err.Number <> 0 Then Err.Clear: cellVal = ""
-                    On Error GoTo ErrHandler
-                    If Len(cellVal) > 80 Then cellVal = Left$(cellVal, 80) & "..."
-                    If c > 1 Then rowLine = rowLine & " | "
-                    rowLine = rowLine & cellVal
-                Next c
-                If Replace$(Replace$(rowLine, "|", ""), " ", "") <> "" Then
-                    outText = outText & rowLine & vbCrLf
-                End If
-                If Len(outText) >= MaxChars Then Exit For
-            Next r
-        End If
-        outText = outText & vbCrLf
-    Next ws
-
-CleanExit:
-    On Error Resume Next
-    If Not wb Is Nothing Then wb.Close SaveChanges:=False
-    Set wb = Nothing
-    Application.EnableEvents = prevEvents
-    Application.DisplayAlerts = prevAlerts
-    Application.ScreenUpdating = prevUpdating
-    ExtractExcelFilePreview = Left$(SanitizeExtractedText(outText), MaxChars)
-    Exit Function
-
-ErrHandler:
-    Resume CleanExit
-End Function
+' (Excel extraction moved to modExcelExtractor.bas for full data + image support)
 
 ' -----------------------------------------------------------------------------
 ' Extract text + embedded images from Word (.docx via fast ZIP/XML!) or
@@ -274,6 +191,12 @@ Private Function ExtractDocxViaZip( _
     docXmlPath = CStr(outDir) & "\word\document.xml"
     waitUntil = DateAdd("s", 5, Now)
     Do While Dir$(docXmlPath) = "" And Now < waitUntil
+        DoEvents
+    Loop
+
+    Dim settleUntil As Date
+    settleUntil = DateAdd("s", 1, Now)
+    Do While Now < settleUntil
         DoEvents
     Loop
 
@@ -386,7 +309,7 @@ ErrHandler:
     Resume CleanExit
 End Function
 
-Private Sub CollectExtractedImages(ByVal fld As Object, ByVal MaxImages As Long, ByVal TargetCol As Collection)
+Public Sub CollectExtractedImages(ByVal fld As Object, ByVal MaxImages As Long, ByVal TargetCol As Collection)
     Dim f As Object
     Dim fSize As Long
     For Each f In fld.Files
@@ -409,7 +332,7 @@ Public Sub CleanupTempExtractDir(ByVal TempDir As String)
     Set fso = Nothing
 End Sub
 
-Private Function SanitizeExtractedText(ByVal rawText As String) As String
+Public Function SanitizeExtractedText(ByVal rawText As String) As String
     Dim s As String
     s = rawText
     s = Replace$(s, Chr$(0), "")

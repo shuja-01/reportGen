@@ -88,20 +88,7 @@ Public Function FetchTestCaseAndSteps( _
     End If
 
     ' Build compact, rich context block for the Vision LLM
-    ctx = "Jira Test Case: " & IssueKey & vbCrLf
-    If summaryText <> "" Then ctx = ctx & "Summary: " & summaryText & vbCrLf
-    If scenarioText <> "" Then ctx = ctx & "Scenario: " & scenarioText & vbCrLf
-    If subScenarioText <> "" Then ctx = ctx & "Sub-Scenario: " & subScenarioText & vbCrLf
-    If descText <> "" Then ctx = ctx & "Description: " & descText & vbCrLf
-
-    If stepCount > 0 Then
-        ctx = ctx & "Test Steps (" & stepCount & " total):" & vbCrLf & formattedSteps
-    Else
-        ctx = ctx & "Test Steps: (No structured Zephyr steps returned; evaluate against Summary/Scenario/Description above.)"
-    End If
-
-    ' Keep prompt context concise so Vision LLM responds quickly and accurately
-    If Len(ctx) > 3500 Then ctx = Left$(ctx, 3500) & vbCrLf & "...[truncated]"
+    ctx = BuildTestCaseContextText(IssueKey, summaryText, scenarioText, subScenarioText, descText, formattedSteps, stepCount)
 
     OutSummary = summaryText
     OutContextText = ctx
@@ -112,6 +99,75 @@ Public Function FetchTestCaseAndSteps( _
 
 ErrHandler:
     FetchTestCaseAndSteps = False
+End Function
+
+' -----------------------------------------------------------------------------
+' Build Test Case Context from pre-fetched JQL fields + Zephyr Steps (saves 1 API call)
+' -----------------------------------------------------------------------------
+Public Function FetchZephyrStepsAndBuildContext( _
+    ByVal JiraUrl As String, _
+    ByVal Username As String, _
+    ByVal Password As String, _
+    ByVal IssueKey As String, _
+    ByVal IssueId As String, _
+    ByVal SummaryText As String, _
+    ByVal DescText As String, _
+    ByVal ScenarioText As String, _
+    ByVal SubScenarioText As String, _
+    ByRef OutContextText As String, _
+    ByRef OutStepCount As Long _
+) As Boolean
+    On Error GoTo ErrHandler
+    Dim stepsJson As String
+    Dim formattedSteps As String
+
+    FetchZephyrStepsAndBuildContext = False
+    OutStepCount = 0
+    formattedSteps = ""
+    If Right$(JiraUrl, 1) = "/" Then JiraUrl = Left$(JiraUrl, Len(JiraUrl) - 1)
+
+    If Trim$(IssueId) <> "" Then
+        stepsJson = JiraApiGetText(JiraUrl & "/rest/zapi/latest/teststep/" & Trim$(IssueId), Username, Password)
+        If stepsJson <> "" Then
+            formattedSteps = ParseZephyrTestSteps(stepsJson, OutStepCount)
+        End If
+    End If
+
+    OutContextText = BuildTestCaseContextText( _
+        IssueKey, CleanPlainText(SummaryText), Left$(CleanPlainText(ScenarioText), 300), _
+        Left$(CleanPlainText(SubScenarioText), 300), Left$(CleanPlainText(DescText), 600), _
+        formattedSteps, OutStepCount)
+    FetchZephyrStepsAndBuildContext = True
+    Exit Function
+
+ErrHandler:
+    FetchZephyrStepsAndBuildContext = False
+End Function
+
+Public Function BuildTestCaseContextText( _
+    ByVal IssueKey As String, _
+    ByVal SummaryText As String, _
+    ByVal ScenarioText As String, _
+    ByVal SubScenarioText As String, _
+    ByVal DescText As String, _
+    ByVal FormattedSteps As String, _
+    ByVal StepCount As Long _
+) As String
+    Dim ctx As String
+    ctx = "Jira Test Case: " & IssueKey & vbCrLf
+    If SummaryText <> "" Then ctx = ctx & "Summary: " & SummaryText & vbCrLf
+    If ScenarioText <> "" Then ctx = ctx & "Scenario: " & ScenarioText & vbCrLf
+    If SubScenarioText <> "" Then ctx = ctx & "Sub-Scenario: " & SubScenarioText & vbCrLf
+    If DescText <> "" Then ctx = ctx & "Description: " & DescText & vbCrLf
+
+    If StepCount > 0 Then
+        ctx = ctx & "Test Steps (" & StepCount & " total):" & vbCrLf & FormattedSteps
+    Else
+        ctx = ctx & "Test Steps: (No structured Zephyr steps returned; evaluate against Summary/Scenario/Description above.)"
+    End If
+
+    If Len(ctx) > 3500 Then ctx = Left$(ctx, 3500) & vbCrLf & "...[truncated]"
+    BuildTestCaseContextText = ctx
 End Function
 
 ' -----------------------------------------------------------------------------

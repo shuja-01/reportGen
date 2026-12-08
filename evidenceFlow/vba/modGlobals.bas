@@ -12,6 +12,7 @@ Public Const SHEET_UPLOAD As String = "EvidenceUpload"
 Public Const SHEET_CREATOR As String = "EvidenceCreator"
 Public Const SHEET_MANUAL As String = "ManualExecution"
 Public Const SHEET_AI As String = "AIAnalysis"
+Public Const SHEET_JQL_AUDIT As String = "JQLAudit"
 Public Const SHEET_GUIDE As String = "HowToUse"
 
 ' Bulk Uploader Credentials & Root Folder (RAM only)
