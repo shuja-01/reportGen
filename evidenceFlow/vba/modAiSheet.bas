@@ -89,12 +89,14 @@ Public Sub BuildAiAnalysisSheetInternal(ByVal showDoneMsg As Boolean)
 
     ' Row 3: Action Buttons Strip
     ws.Rows(3).RowHeight = 34
-    AddAiBtn ws, "btnAiBatch", "1. Run Batch AI Review (Upload Sheet)", "RunBatchAiReviewOnUploadSheet", 10, ws.Range("A3").Top + 4, 235, 26, RGB(22, 128, 60)
-    AddAiBtn ws, "btnAiManual", "2. Review Last Manual Session", "ReviewManualSessionScreenshots", 256, ws.Range("A3").Top + 4, 195, 26, RGB(15, 118, 110)
-    AddAiBtn ws, "btnAiTest", "Test AI Connection", "TestAiConnection", 462, ws.Range("A3").Top + 4, 135, 26, RGB(71, 85, 105)
-    AddAiBtn ws, "btnAiClear", "Clear Table", "ClearAiAnalysisRows", 608, ws.Range("A3").Top + 4, 105, 26, RGB(185, 28, 28)
-    AddAiBtn ws, "btnAiStart", "Back to Start ->", "EF_GoToStartSheet", 724, ws.Range("A3").Top + 4, 125, 26, RGB(79, 70, 229)
-    PlaceToggleButtonOnSheet ws, 860, ws.Range("A3").Top + 4, 120, 26
+    AddAiBtn ws, "btnAiBatch", "1. Batch AI Review (Upload Sheet)", "RunBatchAiReviewOnUploadSheet", 10, ws.Range("A3").Top + 4, 215, 26, RGB(22, 128, 60)
+    AddAiBtn ws, "btnAiManual", "2. Review Last Manual", "ReviewManualSessionScreenshots", 234, ws.Range("A3").Top + 4, 160, 26, RGB(15, 118, 110)
+    AddAiBtn ws, "btnAiTest", "Test AI", "TestAiConnection", 403, ws.Range("A3").Top + 4, 80, 26, RGB(71, 85, 105)
+    AddAiBtn ws, "btnAiExport", "Export Report (HTML/Word)", "ExportAiAnalysisSignOffReport", 492, ws.Range("A3").Top + 4, 175, 26, RGB(3, 105, 161)
+    AddAiBtn ws, "btnAiEmail", "Draft Email", "DraftAiAnalysisEmail", 676, ws.Range("A3").Top + 4, 100, 26, RGB(126, 34, 206)
+    AddAiBtn ws, "btnAiClear", "Clear Table", "ClearAiAnalysisRows", 785, ws.Range("A3").Top + 4, 92, 26, RGB(185, 28, 28)
+    AddAiBtn ws, "btnAiStart", "Back to Start ->", "EF_GoToStartSheet", 886, ws.Range("A3").Top + 4, 115, 26, RGB(79, 70, 229)
+    PlaceToggleButtonOnSheet ws, 1010, ws.Range("A3").Top + 4, 118, 26
     SyncAiToggleButtons
 
     ' Row 5: Analysis Table Headers

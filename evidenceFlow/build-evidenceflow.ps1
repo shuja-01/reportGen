@@ -61,6 +61,8 @@ try {
         "modJqlApi.bas",
         "modJqlAuditSheet.bas",
         "modJqlAuditRun.bas",
+        "modAuditExport.bas",
+        "modAuditEmail.bas",
         "modSheetActions.bas",
         "modGuideSheet.bas",
         "modWorkbookSetup.bas"
