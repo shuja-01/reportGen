@@ -242,3 +242,49 @@ Private Sub EnrichZqlItemsWithJiraFields( _
         End If
     Next itemObj
 End Sub
+
+' -----------------------------------------------------------------------------
+' Fetch Zephyr Step Result Attachments for an Execution ID (optional deep check)
+' -----------------------------------------------------------------------------
+Public Function FetchZephyrStepResultAttachments( _
+    ByVal JiraUrl As String, _
+    ByVal Username As String, _
+    ByVal Password As String, _
+    ByVal ExecutionId As String _
+) As Collection
+    Dim res As New Collection
+    On Error GoTo CleanExit
+
+    Dim httpStatus As Long
+    Dim respText As String
+    Dim srObjs As Collection
+    Dim srObj As Variant
+    Dim srId As String
+    Dim srAtts As Collection
+    Dim attItem As Variant
+    Dim checkedCount As Long
+
+    If Trim$(ExecutionId) = "" Then GoTo CleanExit
+    If Right$(JiraUrl, 1) = "/" Then JiraUrl = Left$(JiraUrl, Len(JiraUrl) - 1)
+
+    If Not JqlHttpRequest("GET", JiraUrl & "/rest/zapi/latest/stepResult?executionId=" & Trim$(ExecutionId), _
+                          Username, Password, "", httpStatus, respText) Then GoTo CleanExit
+    If httpStatus <> 200 Then GoTo CleanExit
+
+    Set srObjs = SplitTopLevelJsonObjects(respText)
+    checkedCount = 0
+    For Each srObj In srObjs
+        If gJqlAuditCancelRequested Or checkedCount >= 15 Then Exit For
+        srId = ExtractFirstJsonNumberOrString(CStr(srObj), "id")
+        If srId <> "" Then
+            checkedCount = checkedCount + 1
+            Set srAtts = FetchZephyrEntityAttachments(JiraUrl, Username, Password, srId, "TESTSTEPRESULT", ExecutionId)
+            For Each attItem In srAtts
+                res.Add attItem
+            Next attItem
+        End If
+    Next srObj
+
+CleanExit:
+    Set FetchZephyrStepResultAttachments = res
+End Function

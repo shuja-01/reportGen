@@ -120,11 +120,26 @@ Public Function FetchZephyrStepsAndBuildContext( _
     On Error GoTo ErrHandler
     Dim stepsJson As String
     Dim formattedSteps As String
+    Dim cacheKey As String
+    Dim cachedArr As Variant
 
     FetchZephyrStepsAndBuildContext = False
     OutStepCount = 0
     formattedSteps = ""
     If Right$(JiraUrl, 1) = "/" Then JiraUrl = Left$(JiraUrl, Len(JiraUrl) - 1)
+
+    cacheKey = UCase$(Trim$(IssueKey))
+    If gStepsCache Is Nothing Then
+        Set gStepsCache = CreateObject("Scripting.Dictionary")
+        gStepsCache.CompareMode = vbTextCompare
+    End If
+    If cacheKey <> "" And gStepsCache.Exists(cacheKey) Then
+        cachedArr = gStepsCache(cacheKey)
+        OutContextText = CStr(cachedArr(1))
+        OutStepCount = CLng(cachedArr(2))
+        FetchZephyrStepsAndBuildContext = True
+        Exit Function
+    End If
 
     If Trim$(IssueId) <> "" Then
         stepsJson = JiraApiGetText(JiraUrl & "/rest/zapi/latest/teststep/" & Trim$(IssueId), Username, Password)
@@ -137,6 +152,7 @@ Public Function FetchZephyrStepsAndBuildContext( _
         IssueKey, CleanPlainText(SummaryText), Left$(CleanPlainText(ScenarioText), 300), _
         Left$(CleanPlainText(SubScenarioText), 300), Left$(CleanPlainText(DescText), 600), _
         formattedSteps, OutStepCount)
+    If cacheKey <> "" Then gStepsCache(cacheKey) = Array(CleanPlainText(SummaryText), OutContextText, OutStepCount, IssueId)
     FetchZephyrStepsAndBuildContext = True
     Exit Function
 
@@ -220,9 +236,13 @@ Private Function JiraApiGetText(ByVal url As String, ByVal Username As String, B
     Dim http As Object
     Dim authToken As String
     Dim attempt As Long
+    Dim waitSec As Long
 
     authToken = EncodeBase64(Username & ":" & Password)
     For attempt = 1 To 3
+        If gJqlAuditCancelRequested Then Exit Function
+        PaceJiraApiCall
+
         Set http = CreateObject("WinHttp.WinHttpRequest.5.1")
         http.SetTimeouts 15000, 15000, 30000, 30000
         http.Open "GET", url, False
@@ -238,8 +258,11 @@ Private Function JiraApiGetText(ByVal url As String, ByVal Username As String, B
         End If
 
         If http.Status = 429 Then
+            waitSec = ReadRetryAfterSeconds(http, attempt)
             Set http = Nothing
-            PauseSeconds 15
+            If attempt < 3 Then
+                If Not PauseWithCancelCheck(waitSec, "Zephyr teststep rate limit (HTTP 429) - retry " & attempt & "/3") Then Exit Function
+            End If
         Else
             Set http = Nothing
             Exit Function

@@ -14,8 +14,16 @@ Option Explicit
 
 Private Const MAX_DOWNLOAD_BYTES As Double = 15728640# ' 15 MB safety ceiling
 
+Public Sub CancelJqlAudit()
+    gJqlAuditCancelRequested = True
+    Application.StatusBar = "Stopping JQL/ZQL Audit... please wait a moment."
+    On Error Resume Next
+    ThisWorkbook.Worksheets(SHEET_JQL_AUDIT).Range("G6").Value = "Stopping audit after current step..."
+End Sub
+
 Public Sub RunJqlEvidenceRelevanceAudit()
     On Error GoTo ErrHandler
+    gJqlAuditCancelRequested = False
 
     Dim ws As Worksheet
     Dim jiraUrl As String
@@ -93,6 +101,7 @@ Public Sub RunJqlEvidenceRelevanceAudit()
     notRelCount = 0
 
     For iIdx = 1 To issuesCol.Count
+        If gJqlAuditCancelRequested Then Exit For
         Set issueObj = issuesCol(iIdx)
         AuditSingleTestCase _
             ws, jiraUrl, issueObj, iIdx, issuesCol.Count, scopeMode, maxFilesPerCase, tempRoot, _
@@ -100,7 +109,15 @@ Public Sub RunJqlEvidenceRelevanceAudit()
         DoEvents
     Next iIdx
 
-    ws.Range("G6").Value = "Audit Complete: " & issuesCol.Count & " issue(s), " & analyzedFiles & " file(s) analyzed"
+    Dim wasCancelled As Boolean
+    wasCancelled = gJqlAuditCancelRequested
+    gJqlAuditCancelRequested = False
+
+    If wasCancelled Then
+        ws.Range("G6").Value = "Audit Stopped by User: " & analyzedFiles & " file(s) analyzed"
+    Else
+        ws.Range("G6").Value = "Audit Complete: " & issuesCol.Count & " issue(s), " & analyzedFiles & " file(s) analyzed"
+    End If
     Application.StatusBar = False
 
     On Error Resume Next
@@ -114,9 +131,9 @@ Public Sub RunJqlEvidenceRelevanceAudit()
     CleanupTempExtractDir tempRoot
     Set fso = Nothing
 
-    MsgBox "JQL/ZQL Evidence Relevance Audit Complete!" & vbCrLf & vbCrLf & _
+    MsgBox IIf(wasCancelled, "JQL/ZQL Audit Stopped by User!", "JQL/ZQL Evidence Relevance Audit Complete!") & vbCrLf & vbCrLf & _
            "Query Engine Used: " & queryMode & vbCrLf & _
-           "Matched: " & totalMatched & " (Audited: " & issuesCol.Count & ")" & vbCrLf & _
+           "Matched: " & totalMatched & " (Audited: " & IIf(wasCancelled, iIdx - 1, issuesCol.Count) & ")" & vbCrLf & _
            "Evidence Files Analyzed: " & analyzedFiles & vbCrLf & _
            "  - Relevant: " & relCount & vbCrLf & _
            "  - Partially Relevant: " & partialCount & vbCrLf & _
@@ -126,6 +143,7 @@ Public Sub RunJqlEvidenceRelevanceAudit()
     Exit Sub
 
 ErrHandler:
+    gJqlAuditCancelRequested = False
     Application.StatusBar = False
     On Error Resume Next
     If tempRoot <> "" Then CleanupTempExtractDir tempRoot
@@ -186,6 +204,7 @@ Private Sub AuditSingleTestCase( _
         contextText, stepCount
 
     Set attachments = CollectAttachmentsForIssue(JiraUrl, IssueObj, ScopeMode, primaryExecId)
+    If gJqlAuditCancelRequested Then Exit Sub
 
     If attachments.Count = 0 Then
         NoEvidenceCount = NoEvidenceCount + 1
@@ -200,6 +219,7 @@ Private Sub AuditSingleTestCase( _
 
     attIdx = 0
     For Each att In attachments
+        If gJqlAuditCancelRequested Then Exit For
         If MaxFilesPerCase > 0 And attIdx >= MaxFilesPerCase Then Exit For
         fName = CStr(att("fileName"))
 
@@ -229,8 +249,9 @@ Private Sub AuditSingleTestCase( _
 
         localPath = TempRoot & "\" & issueKey & "_" & attIdx & "_" & SanitizeSafeFileName(fName)
         If Not DownloadAttachmentToFile(JiraUrl, sUsernameInput, sPasswordInput, att, localPath, dlErr) Then
+            If gJqlAuditCancelRequested Then Exit For
             AppendJqlAuditRow issueKey, summaryText, CStr(att("execId")), stepCount, CStr(att("source")), _
-                              fCat, fName, "DOWNLOAD ERROR", "", "None", dlErr, "Verify attachment permissions in Jira/Zephyr"
+                              fCat, fName, "DOWNLOAD ERROR", "", "None", dlErr, "Verify attachment permissions or retry"
             GoTo NextAtt
         End If
 
@@ -311,8 +332,9 @@ Private Function CollectAttachmentsForIssue( _
                 End If
             Next att
 
-            ' Check step-result attachments when explicitly requested OR if execution had 0 attachments
-            If wantSteps Or (allAtts.Count = 0 And CStr(eId) = OutPrimaryExecId) Then
+            ' Only query per-stepResult attachments when user explicitly picks "Zephyr Execution + Steps"
+            ' (avoids firing up to 15 extra API calls per empty execution and tripping HTTP 429 limits!)
+            If wantSteps Then
                 Set srAtts = FetchZephyrStepResultAttachments(JiraUrl, sUsernameInput, sPasswordInput, CStr(eId))
                 For Each att In srAtts
                     dedupKey = "ZS:" & CStr(att("fileId"))

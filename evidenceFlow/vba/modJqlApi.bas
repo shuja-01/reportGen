@@ -7,6 +7,8 @@ Option Explicit
 ' JSON parsing & filename utilities live in modJqlJson.bas.
 ' =============================================================================
 
+Private gWorkingZephUrlPattern As Long ' 0=auto, 1=/file, 2=direct, 3=servlet
+
 Public Function SearchJiraIssuesByJql( _
     ByVal JiraUrl As String, _
     ByVal Username As String, _
@@ -197,51 +199,7 @@ CleanExit:
     Set FetchZephyrEntityAttachments = res
 End Function
 
-' -----------------------------------------------------------------------------
-' Fetch Zephyr Step Result Attachments for an Execution ID (optional deep check)
-' -----------------------------------------------------------------------------
-Public Function FetchZephyrStepResultAttachments( _
-    ByVal JiraUrl As String, _
-    ByVal Username As String, _
-    ByVal Password As String, _
-    ByVal ExecutionId As String _
-) As Collection
-    Dim res As New Collection
-    On Error GoTo CleanExit
-
-    Dim httpStatus As Long
-    Dim respText As String
-    Dim srObjs As Collection
-    Dim srObj As Variant
-    Dim srId As String
-    Dim srAtts As Collection
-    Dim attItem As Variant
-    Dim checkedCount As Long
-
-    If Trim$(ExecutionId) = "" Then GoTo CleanExit
-    If Right$(JiraUrl, 1) = "/" Then JiraUrl = Left$(JiraUrl, Len(JiraUrl) - 1)
-
-    If Not JqlHttpRequest("GET", JiraUrl & "/rest/zapi/latest/stepResult?executionId=" & Trim$(ExecutionId), _
-                          Username, Password, "", httpStatus, respText) Then GoTo CleanExit
-    If httpStatus <> 200 Then GoTo CleanExit
-
-    Set srObjs = SplitTopLevelJsonObjects(respText)
-    checkedCount = 0
-    For Each srObj In srObjs
-        If checkedCount >= 15 Then Exit For
-        srId = ExtractFirstJsonNumberOrString(CStr(srObj), "id")
-        If srId <> "" Then
-            checkedCount = checkedCount + 1
-            Set srAtts = FetchZephyrEntityAttachments(JiraUrl, Username, Password, srId, "TESTSTEPRESULT", ExecutionId)
-            For Each attItem In srAtts
-                res.Add attItem
-            Next attItem
-        End If
-    Next srObj
-
-CleanExit:
-    Set FetchZephyrStepResultAttachments = res
-End Function
+' (FetchZephyrStepResultAttachments lives in modZqlApi.bas)
 
 ' -----------------------------------------------------------------------------
 ' Download Attachment Binary to Local Temp File (with Zephyr endpoint fallbacks)
@@ -255,13 +213,16 @@ Public Function DownloadAttachmentToFile( _
     ByRef OutFailReason As String _
 ) As Boolean
     Dim urls As New Collection
+    Dim patIds As New Collection
     Dim rawUrl As String
     Dim fId As String
     Dim fName As String
     Dim isZeph As Boolean
-    Dim uItem As Variant
+    Dim idx As Long
     Dim candidateUrl As String
     Dim lastErr As String
+    Dim firstErr As String
+    Dim httpCode As Long
 
     DownloadAttachmentToFile = False
     OutFailReason = ""
@@ -274,25 +235,46 @@ Public Function DownloadAttachmentToFile( _
 
     If rawUrl <> "" Then
         If Left$(rawUrl, 1) = "/" Then rawUrl = JiraUrl & rawUrl
-        urls.Add rawUrl
+        urls.Add rawUrl: patIds.Add 0&
     End If
 
     If isZeph And fId <> "" Then
-        urls.Add JiraUrl & "/rest/zapi/latest/attachment/" & fId & "/file"
-        urls.Add JiraUrl & "/rest/zapi/latest/attachment/" & fId
-        urls.Add JiraUrl & "/plugins/servlet/schedule/viewAttachmentDialog?id=" & fId & "&name=" & UrlEncodeComponent(fName)
+        If gWorkingZephUrlPattern = 2 Then
+            urls.Add JiraUrl & "/rest/zapi/latest/attachment/" & fId: patIds.Add 2&
+            urls.Add JiraUrl & "/rest/zapi/latest/attachment/" & fId & "/file": patIds.Add 1&
+            urls.Add JiraUrl & "/plugins/servlet/schedule/viewAttachmentDialog?id=" & fId & "&name=" & UrlEncodeComponent(fName): patIds.Add 3&
+        ElseIf gWorkingZephUrlPattern = 3 Then
+            urls.Add JiraUrl & "/plugins/servlet/schedule/viewAttachmentDialog?id=" & fId & "&name=" & UrlEncodeComponent(fName): patIds.Add 3&
+            urls.Add JiraUrl & "/rest/zapi/latest/attachment/" & fId & "/file": patIds.Add 1&
+        Else
+            urls.Add JiraUrl & "/rest/zapi/latest/attachment/" & fId & "/file": patIds.Add 1&
+            If gWorkingZephUrlPattern = 0 Then
+                urls.Add JiraUrl & "/rest/zapi/latest/attachment/" & fId: patIds.Add 2&
+                urls.Add JiraUrl & "/plugins/servlet/schedule/viewAttachmentDialog?id=" & fId & "&name=" & UrlEncodeComponent(fName): patIds.Add 3&
+            End If
+        End If
     End If
 
+    firstErr = ""
     lastErr = "No download URL available"
-    For Each uItem In urls
-        candidateUrl = CStr(uItem)
-        If TryDownloadBinaryUrl(candidateUrl, Username, Password, fName, DestPath, lastErr) Then
+    For idx = 1 To urls.Count
+        If gJqlAuditCancelRequested Then
+            OutFailReason = "Cancelled by user"
+            Exit Function
+        End If
+        candidateUrl = CStr(urls(idx))
+        httpCode = 0
+        If TryDownloadBinaryUrl(candidateUrl, Username, Password, fName, DestPath, httpCode, lastErr) Then
+            If CLng(patIds(idx)) > 0 Then gWorkingZephUrlPattern = CLng(patIds(idx))
             DownloadAttachmentToFile = True
             Exit Function
         End If
-    Next uItem
+        If firstErr = "" Then firstErr = lastErr
+        ' Never mask a rate limit (429), auth error (401/403), or cancel with fallback 404s
+        If httpCode = 429 Or httpCode = 401 Or httpCode = 403 Or gJqlAuditCancelRequested Then Exit For
+    Next idx
 
-    OutFailReason = lastErr
+    OutFailReason = IIf(firstErr <> "", firstErr, lastErr)
 End Function
 
 Private Function TryDownloadBinaryUrl( _
@@ -301,12 +283,15 @@ Private Function TryDownloadBinaryUrl( _
     ByVal Password As String, _
     ByVal FileName As String, _
     ByVal DestPath As String, _
+    ByRef OutHttpCode As Long, _
     ByRef OutErr As String _
 ) As Boolean
     On Error GoTo ErrHandler
     Dim http As Object
     Dim stm As Object
     Dim authToken As String
+    Dim attempt As Long
+    Dim waitSec As Long
     Dim cType As String
     Dim ext As String
     Dim bodyVar As Variant
@@ -318,20 +303,44 @@ Private Function TryDownloadBinaryUrl( _
     Dim k As Long
 
     TryDownloadBinaryUrl = False
+    OutHttpCode = 0
     authToken = EncodeBase64(Username & ":" & Password)
 
-    Set http = CreateObject("WinHttp.WinHttpRequest.5.1")
-    http.SetTimeouts 15000, 20000, 90000, 90000
-    http.Open "GET", Url, False
-    http.setRequestHeader "Authorization", "Basic " & authToken
-    http.setRequestHeader "Accept", "*/*"
-    http.setRequestHeader "X-Atlassian-Token", "nocheck"
-    http.Send
+    For attempt = 1 To 3
+        If gJqlAuditCancelRequested Then
+            OutErr = "Cancelled by user"
+            GoTo CleanExit
+        End If
 
-    If http.Status <> 200 Then
-        OutErr = "HTTP " & http.Status & " downloading attachment"
-        GoTo CleanExit
-    End If
+        PaceJiraApiCall
+        Set http = CreateObject("WinHttp.WinHttpRequest.5.1")
+        http.SetTimeouts 15000, 20000, 90000, 90000
+        http.Open "GET", Url, False
+        http.setRequestHeader "Authorization", "Basic " & authToken
+        http.setRequestHeader "Accept", "*/*"
+        http.setRequestHeader "X-Atlassian-Token", "nocheck"
+        http.Send
+
+        OutHttpCode = http.Status
+        If OutHttpCode = 200 Then Exit For
+
+        If OutHttpCode = 429 Then
+            waitSec = ReadRetryAfterSeconds(http, attempt)
+            Set http = Nothing
+            OutErr = "HTTP 429 rate limited downloading attachment"
+            If attempt < 3 Then
+                If Not PauseWithCancelCheck(waitSec, "Rate limit (HTTP 429) downloading " & FileName & " - retry " & attempt & "/3") Then
+                    OutErr = "Cancelled by user"
+                    GoTo CleanExit
+                End If
+            End If
+        Else
+            OutErr = "HTTP " & OutHttpCode & " downloading attachment"
+            GoTo CleanExit
+        End If
+    Next attempt
+
+    If OutHttpCode <> 200 Or http Is Nothing Then GoTo CleanExit
 
     On Error Resume Next
     cType = LCase$(http.getResponseHeader("Content-Type"))
@@ -393,7 +402,7 @@ ErrHandler:
 End Function
 
 ' -----------------------------------------------------------------------------
-' Resilient WinHTTP GET/POST Helper with Automatic 429 Rate-Limit Backoff
+' Resilient WinHTTP GET/POST Helper with Smart Pacing & Cancelable 429 Backoff
 ' -----------------------------------------------------------------------------
 Public Function JqlHttpRequest( _
     ByVal Method As String, _
@@ -408,6 +417,7 @@ Public Function JqlHttpRequest( _
     Dim http As Object
     Dim authToken As String
     Dim attempt As Long
+    Dim waitSec As Long
 
     JqlHttpRequest = False
     OutStatus = 0
@@ -415,6 +425,9 @@ Public Function JqlHttpRequest( _
     authToken = EncodeBase64(Username & ":" & Password)
 
     For attempt = 1 To 3
+        If gJqlAuditCancelRequested Then Exit Function
+        PaceJiraApiCall
+
         Set http = CreateObject("WinHttp.WinHttpRequest.5.1")
         http.SetTimeouts 15000, 20000, 60000, 60000
         http.Open UCase$(Method), Url, False
@@ -430,16 +443,19 @@ Public Function JqlHttpRequest( _
 
         OutStatus = http.Status
         OutText = http.ResponseText
-        Set http = Nothing
-
         If OutStatus <> 429 Then
+            Set http = Nothing
             JqlHttpRequest = True
             Exit Function
         End If
 
-        Application.StatusBar = "Jira/Zephyr rate limited (HTTP 429). Waiting 30s (retry " & attempt & "/3)..."
-        DoEvents
-        PauseSeconds 30
+        waitSec = ReadRetryAfterSeconds(http, attempt)
+        Set http = Nothing
+        If attempt < 3 Then
+            If Not PauseWithCancelCheck(waitSec, "Jira/Zephyr rate limit (HTTP 429) - retry " & attempt & "/3") Then
+                Exit Function
+            End If
+        End If
     Next attempt
 
     JqlHttpRequest = True

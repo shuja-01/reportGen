@@ -198,13 +198,14 @@ Public Sub BuildJqlAuditSheetInternal(ByVal showDoneMsg As Boolean)
     ws.Rows(8).RowHeight = 34
     Dim bt As Double
     bt = ws.Range("A8").Top + 4
-    AddJqlBtn ws, "btnJqlLogin", "1. Login (Masked)", "JqlAudit_Login", 10, bt, 140, 26, RGB(71, 85, 105)
-    AddJqlBtn ws, "btnJqlRun", "2. Check Relevance (Run JQL)", "RunJqlEvidenceRelevanceAudit", 160, bt, 215, 26, RGB(22, 128, 60)
-    AddJqlBtn ws, "btnJqlTestAi", "Test AI Connection", "TestAiConnection", 385, bt, 130, 26, RGB(31, 56, 100)
-    AddJqlBtn ws, "btnJqlExport", "Export Report (HTML/Word)", "ExportJqlAuditSignOffReport", 525, bt, 175, 26, RGB(3, 105, 161)
-    AddJqlBtn ws, "btnJqlEmail", "Draft Email Summary", "DraftJqlAuditEmail", 710, bt, 145, 26, RGB(126, 34, 206)
-    AddJqlBtn ws, "btnJqlClear", "Clear Results", "ClearJqlAuditResults", 865, bt, 105, 26, RGB(185, 28, 28)
-    AddJqlBtn ws, "btnJqlStart", "Back to Start ->", "EF_GoToStartSheet", 980, bt, 120, 26, RGB(79, 70, 229)
+    AddJqlBtn ws, "btnJqlLogin", "1. Login (Masked)", "JqlAudit_Login", 10, bt, 130, 26, RGB(71, 85, 105)
+    AddJqlBtn ws, "btnJqlRun", "2. Check Relevance (Run)", "RunJqlEvidenceRelevanceAudit", 148, bt, 185, 26, RGB(22, 128, 60)
+    AddJqlBtn ws, "btnJqlStop", "Stop Audit", "CancelJqlAudit", 341, bt, 88, 26, RGB(185, 28, 28)
+    AddJqlBtn ws, "btnJqlTestAi", "Test AI", "TestAiConnection", 437, bt, 80, 26, RGB(31, 56, 100)
+    AddJqlBtn ws, "btnJqlExport", "Export Report (HTML/Word)", "ExportJqlAuditSignOffReport", 525, bt, 170, 26, RGB(3, 105, 161)
+    AddJqlBtn ws, "btnJqlEmail", "Draft Email Summary", "DraftJqlAuditEmail", 703, bt, 140, 26, RGB(126, 34, 206)
+    AddJqlBtn ws, "btnJqlClear", "Clear Results", "ClearJqlAuditResults", 851, bt, 100, 26, RGB(153, 27, 27)
+    AddJqlBtn ws, "btnJqlStart", "Back to Start ->", "EF_GoToStartSheet", 959, bt, 115, 26, RGB(79, 70, 229)
 
     ' Row 10: Results Table Headers
     ws.Range("A10:M10").Value = Array( _
