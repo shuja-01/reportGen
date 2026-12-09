@@ -180,34 +180,86 @@ Public Function AnalyzeEvidenceFileWithAi( _
               "{""role"":""user"",""content"":" & userContentJson & "}" & _
               "]}"
 
-    Set http = CreateObject("WinHttp.WinHttpRequest.5.1")
-    ConfigureAiWinHttp http
-    http.SetTimeouts 15000, 20000, 90000, 90000
-    http.Open "POST", endpointUrl, False
-    http.setRequestHeader "Accept", "application/json"
-    http.setRequestHeader "Content-Type", "application/json"
-    http.setRequestHeader "User-Agent", "EvidenceFlow-AI-Auditor/1.1"
+    Dim aiAttempt As Long
+    Dim aiStatus As Long
+    Dim aiSendErr As String
+    Dim aiWaitSec As Long
 
     apiKeyVal = GetAiApiKey()
-    If apiKeyVal <> "" Then
-        authHeader = GetAiAuthHeader()
-        authScheme = GetAiAuthScheme()
-        If authScheme <> "" Then
-            http.setRequestHeader authHeader, authScheme & " " & apiKeyVal
-        Else
-            http.setRequestHeader authHeader, apiKeyVal
+    authHeader = GetAiAuthHeader()
+    authScheme = GetAiAuthScheme()
+    aiStatus = 0
+    respText = ""
+    aiSendErr = ""
+
+    ' Retry up to 3 times on transient network/proxy glitches (e.g. unrecognized response) or 429/5xx
+    For aiAttempt = 1 To 3
+        If gJqlAuditCancelRequested Then
+            OutVerdict = "AI ERROR"
+            OutReason = "Cancelled by user"
+            GoTo CleanExit
         End If
-    End If
 
-    http.Send reqBody
+        aiStatus = 0
+        respText = ""
+        aiSendErr = ""
 
-    If http.Status <> 200 Then
+        Set http = CreateObject("WinHttp.WinHttpRequest.5.1")
+        ConfigureAiWinHttp http
+        http.SetTimeouts 15000, 20000, 90000, 90000
+        http.Open "POST", endpointUrl, False
+        http.setRequestHeader "Accept", "application/json"
+        http.setRequestHeader "Content-Type", "application/json"
+        http.setRequestHeader "Connection", "close"
+        http.setRequestHeader "User-Agent", "EvidenceFlow-AI-Auditor/1.2"
+        If apiKeyVal <> "" Then
+            If authScheme <> "" Then
+                http.setRequestHeader authHeader, authScheme & " " & apiKeyVal
+            Else
+                http.setRequestHeader authHeader, apiKeyVal
+            End If
+        End If
+
+        On Error Resume Next
+        http.Send reqBody
+        If Err.Number <> 0 Then
+            aiSendErr = Err.Description
+            Err.Clear
+        Else
+            aiStatus = http.Status
+            respText = http.ResponseText
+        End If
+        On Error GoTo ErrHandler
+
+        If aiSendErr = "" And aiStatus = 200 Then Exit For
+
+        ' Only retry transient send errors or HTTP 429 / 500 / 502 / 503 / 504
+        If aiSendErr <> "" Or aiStatus = 429 Or aiStatus = 500 Or aiStatus = 502 Or aiStatus = 503 Or aiStatus = 504 Then
+            aiWaitSec = IIf(aiStatus = 429, ReadRetryAfterSeconds(http, aiAttempt), aiAttempt * 3)
+            Set http = Nothing
+            If aiAttempt < 3 Then
+                If Not PauseWithCancelCheck(aiWaitSec, "AI gateway transient error - retry " & aiAttempt & "/3") Then
+                    OutVerdict = "AI ERROR"
+                    OutReason = "Cancelled by user"
+                    GoTo CleanExit
+                End If
+            End If
+        Else
+            Exit For
+        End If
+    Next aiAttempt
+
+    If aiSendErr <> "" Then
         OutVerdict = "AI ERROR"
-        OutReason = "AI HTTP " & http.Status & ": " & Left$(http.ResponseText, 180)
+        OutReason = "AI request error (after 3 attempts): " & aiSendErr
         GoTo CleanExit
     End If
 
-    respText = http.ResponseText
+    If aiStatus <> 200 Then
+        OutVerdict = "AI ERROR"
+        OutReason = "AI HTTP " & aiStatus & ": " & Left$(respText, 180)
+        GoTo CleanExit
+    End If
 
     If InStr(1, respText, """content_filter""", vbTextCompare) > 0 Then
         OutVerdict = "BLOCKED"
