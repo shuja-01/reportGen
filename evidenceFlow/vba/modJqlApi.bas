@@ -395,7 +395,7 @@ End Function
 ' -----------------------------------------------------------------------------
 ' Resilient WinHTTP GET/POST Helper with Automatic 429 Rate-Limit Backoff
 ' -----------------------------------------------------------------------------
-Private Function JqlHttpRequest( _
+Public Function JqlHttpRequest( _
     ByVal Method As String, _
     ByVal Url As String, _
     ByVal Username As String, _

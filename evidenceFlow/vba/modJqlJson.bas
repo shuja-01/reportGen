@@ -236,3 +236,102 @@ Public Function UrlEncodeComponent(ByVal Txt As String) As String
     Next i
     UrlEncodeComponent = outStr
 End Function
+
+' -----------------------------------------------------------------------------
+' Detect whether a user query uses Zephyr ZQL-only execution fields
+' -----------------------------------------------------------------------------
+Public Function IsLikelyZqlQuery(ByVal QueryText As String) As Boolean
+    Dim q As String
+    Dim tokens As Variant
+    Dim tok As Variant
+    q = " " & LCase$(QueryText) & " "
+    tokens = Array( _
+        "cycleid", "cyclename", "executionstatus", "executedby", _
+        "executedon", "foldername", "folderid", "executionworkflowstatus", _
+        "assignedto" _
+    )
+    For Each tok In tokens
+        If InStr(1, q, CStr(tok), vbTextCompare) > 0 Then
+            IsLikelyZqlQuery = True
+            Exit Function
+        End If
+    Next tok
+    IsLikelyZqlQuery = False
+End Function
+
+' -----------------------------------------------------------------------------
+' Extract a top-level (depth = 1) string or numeric value from a JSON object
+' Prevents colliding with nested "status": {"id": 1} when reading execution "id"
+' -----------------------------------------------------------------------------
+Public Function ExtractTopLevelJsonScalar(ByVal ObjJson As String, ByVal KeyName As String) As String
+    Dim i As Long
+    Dim ch As String
+    Dim inStrFlag As Boolean
+    Dim escFlag As Boolean
+    Dim depth As Long
+    Dim keyToken As String
+    Dim tokenLen As Long
+    Dim p As Long
+    Dim endPos As Long
+    Dim outVal As String
+
+    keyToken = """" & KeyName & """"
+    tokenLen = Len(keyToken)
+    depth = 0
+    inStrFlag = False
+    escFlag = False
+
+    For i = 1 To Len(ObjJson)
+        ch = Mid$(ObjJson, i, 1)
+        If inStrFlag Then
+            If escFlag Then
+                escFlag = False
+            ElseIf ch = "\" Then
+                escFlag = True
+            ElseIf ch = """" Then
+                inStrFlag = False
+            End If
+        Else
+            If ch = "{" Or ch = "[" Then
+                depth = depth + 1
+            ElseIf ch = "}" Or ch = "]" Then
+                depth = depth - 1
+            ElseIf ch = """" Then
+                If depth = 1 And StrComp(Mid$(ObjJson, i, tokenLen), keyToken, vbTextCompare) = 0 Then
+                    p = i + tokenLen
+                    Do While p <= Len(ObjJson) And (Mid$(ObjJson, p, 1) = " " Or Mid$(ObjJson, p, 1) = vbTab)
+                        p = p + 1
+                    Loop
+                    If p <= Len(ObjJson) And Mid$(ObjJson, p, 1) = ":" Then
+                        p = p + 1
+                        Do While p <= Len(ObjJson) And (Mid$(ObjJson, p, 1) = " " Or Mid$(ObjJson, p, 1) = vbTab)
+                            p = p + 1
+                        Loop
+                        If p <= Len(ObjJson) Then
+                            If Mid$(ObjJson, p, 1) = """" Then
+                                ExtractTopLevelJsonScalar = ExtractFirstJsonString(Mid$(ObjJson, i), KeyName)
+                                Exit Function
+                            Else
+                                endPos = p
+                                Do While endPos <= Len(ObjJson)
+                                    ch = Mid$(ObjJson, endPos, 1)
+                                    If (ch >= "0" And ch <= "9") Or ch = "-" Or ch = "." Then
+                                        endPos = endPos + 1
+                                    Else
+                                        Exit Do
+                                    End If
+                                Loop
+                                outVal = Mid$(ObjJson, p, endPos - p)
+                                If outVal <> "" Then
+                                    ExtractTopLevelJsonScalar = outVal
+                                    Exit Function
+                                End If
+                            End If
+                        End If
+                    End If
+                End If
+                inStrFlag = True
+            End If
+        End If
+    Next i
+End Function

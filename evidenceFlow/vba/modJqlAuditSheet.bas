@@ -150,12 +150,12 @@ Public Sub BuildJqlAuditSheetInternal(ByVal showDoneMsg As Boolean)
     ws.Range("E4").Font.Italic = True
     ws.Range("E4").Font.Color = RGB(75, 85, 99)
 
-    ws.Range("A5").Value = "JQL Query *"
+    ws.Range("A5").Value = "JQL / ZQL Query *"
     ws.Range("B5:H5").Merge
     ws.Range("B5").Value = ""
     ws.Range("B5").WrapText = True
     ws.Range("I5:M5").Merge
-    ws.Range("I5").Value = "Example: project = PROJ AND issuetype = Test AND key in (PROJ-101, PROJ-102)"
+    ws.Range("I5").Value = "Supports BOTH Jira JQL & Zephyr ZQL (e.g. project=""PROJ"" AND cycleId = 12345 AND executionStatus=""PASS"")"
     ws.Range("I5").Font.Italic = True
     ws.Range("I5").Font.Color = RGB(75, 85, 99)
     ws.Range("I5").WrapText = True

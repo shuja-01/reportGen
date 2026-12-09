@@ -59,6 +59,7 @@ try {
         "modAiSheet.bas",
         "modJqlJson.bas",
         "modJqlApi.bas",
+        "modZqlApi.bas",
         "modJqlAuditSheet.bas",
         "modJqlAuditRun.bas",
         "modAuditExport.bas",

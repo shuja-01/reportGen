@@ -25,6 +25,7 @@ Public Sub RunJqlEvidenceRelevanceAudit()
     Dim maxFilesPerCase As Long
     Dim issuesCol As Collection
     Dim totalMatched As Long
+    Dim queryMode As String
     Dim errMsg As String
     Dim tempRoot As String
     Dim fso As Object
@@ -64,20 +65,20 @@ Public Sub RunJqlEvidenceRelevanceAudit()
     maxCases = ParseLimitSetting(ws.Range("D6").Value, 25)
     maxFilesPerCase = ParseLimitSetting(ws.Range("F6").Value, 10)
 
-    ws.Range("G6").Value = "Audit Status: Searching Jira with JQL..."
+    ws.Range("G6").Value = "Audit Status: Searching Jira / Zephyr..."
     DoEvents
 
-    If Not SearchJiraIssuesByJql(jiraUrl, sUsernameInput, sPasswordInput, jqlQuery, maxCases, issuesCol, totalMatched, errMsg) Then
-        ws.Range("G6").Value = "Audit Status: JQL Search Failed"
+    If Not SearchIssuesAutoJqlOrZql(jiraUrl, sUsernameInput, sPasswordInput, jqlQuery, maxCases, issuesCol, totalMatched, queryMode, errMsg) Then
+        ws.Range("G6").Value = "Audit Status: Query Failed (" & queryMode & ")"
         Application.StatusBar = False
-        MsgBox errMsg, vbCritical, "EvidenceFlow JQL Audit"
+        MsgBox errMsg, vbCritical, "EvidenceFlow JQL/ZQL Audit"
         Exit Sub
     End If
 
     If issuesCol.Count = 0 Then
-        ws.Range("G6").Value = "Audit Status: 0 issues matched JQL"
+        ws.Range("G6").Value = "Audit Status: 0 matches (" & queryMode & ")"
         Application.StatusBar = False
-        MsgBox "No Jira issues matched your JQL query.", vbInformation, "EvidenceFlow JQL Audit"
+        MsgBox "No Jira issues / Zephyr executions matched your " & queryMode & " query.", vbInformation, "EvidenceFlow JQL/ZQL Audit"
         Exit Sub
     End If
 
@@ -113,14 +114,15 @@ Public Sub RunJqlEvidenceRelevanceAudit()
     CleanupTempExtractDir tempRoot
     Set fso = Nothing
 
-    MsgBox "JQL Evidence Relevance Audit Complete!" & vbCrLf & vbCrLf & _
-           "Issues Matched by JQL: " & totalMatched & " (Audited: " & issuesCol.Count & ")" & vbCrLf & _
+    MsgBox "JQL/ZQL Evidence Relevance Audit Complete!" & vbCrLf & vbCrLf & _
+           "Query Engine Used: " & queryMode & vbCrLf & _
+           "Matched: " & totalMatched & " (Audited: " & issuesCol.Count & ")" & vbCrLf & _
            "Evidence Files Analyzed: " & analyzedFiles & vbCrLf & _
            "  - Relevant: " & relCount & vbCrLf & _
            "  - Partially Relevant: " & partialCount & vbCrLf & _
            "  - Not Relevant: " & notRelCount & vbCrLf & _
            "  - Cases With No Evidence: " & noEvidenceCount, _
-           vbInformation, "EvidenceFlow JQL Audit"
+           vbInformation, "EvidenceFlow JQL/ZQL Audit"
     Exit Sub
 
 ErrHandler:
@@ -287,7 +289,16 @@ Private Function CollectAttachmentsForIssue( _
     issueId = CStr(IssueObj("id"))
 
     If wantZephyr And issueId <> "" Then
-        Set execIds = FetchZephyrExecutionsForIssue(JiraUrl, sUsernameInput, sPasswordInput, issueId, 3)
+        Dim pinnedExec As String
+        pinnedExec = ""
+        If IssueObj.Exists("pinnedExecId") Then pinnedExec = Trim$(CStr(IssueObj("pinnedExecId")))
+
+        If pinnedExec <> "" Then
+            Set execIds = New Collection
+            execIds.Add pinnedExec
+        Else
+            Set execIds = FetchZephyrExecutionsForIssue(JiraUrl, sUsernameInput, sPasswordInput, issueId, 3)
+        End If
         If execIds.Count > 0 Then OutPrimaryExecId = CStr(execIds(1))
 
         For Each eId In execIds
