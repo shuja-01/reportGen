@@ -86,7 +86,8 @@ Public Sub ClearJqlAuditResults()
     Set ws = ThisWorkbook.Worksheets(SHEET_JQL_AUDIT)
     If ws Is Nothing Then Exit Sub
     If MsgBox("Clear all audit result rows on 'JQLAudit'?", vbYesNo + vbQuestion, "EvidenceFlow JQL Audit") = vbYes Then
-        ws.Range("A11:M10000").ClearContents
+        ws.Range("A11:N10000").ClearContents
+        ws.Range("N11:N10000").Interior.ColorIndex = xlNone
         ws.Range("G6").Value = "Audit Status: Ready"
         ws.Activate
         If Not ActiveWindow Is Nothing Then
@@ -111,9 +112,9 @@ Public Sub BuildJqlAuditSheetInternal(ByVal showDoneMsg As Boolean)
     ws.Cells.Clear
 
     ' Row 1: Title Banner
-    ws.Range("A1:M1").Merge
+    ws.Range("A1:N1").Merge
     ws.Range("A1").Value = "JQL EVIDENCE RELEVANCE AUDIT - CHECK ATTACHED JIRA & ZEPHYR EVIDENCES"
-    With ws.Range("A1:M1")
+    With ws.Range("A1:N1")
         .Interior.Color = RGB(31, 56, 100)
         .Font.Color = RGB(255, 255, 255)
         .Font.Bold = True
@@ -136,16 +137,17 @@ Public Sub BuildJqlAuditSheetInternal(ByVal showDoneMsg As Boolean)
     ws.Range("J2").Formula = "=COUNTIF(I11:I10000,""NO EVIDENCE"")"
     ws.Range("K2").Value = "% Relevant:"
     ws.Range("L2").Formula = "=IF((D2+F2+H2)>0,ROUND((D2/(D2+F2+H2))*100,1)&""%"",""0%"")"
+    ws.Range("M2:N2").Merge
     ws.Range("M2").Formula = "=""Avg Score: ""&IF(COUNT(J11:J10000)>0,ROUND(AVERAGE(J11:J10000),1)&""%"",""-"")"
-    ws.Range("A2:M2").Font.Bold = True
-    ws.Range("A2:M2").Interior.Color = RGB(238, 243, 251)
+    ws.Range("A2:N2").Font.Bold = True
+    ws.Range("A2:N2").Interior.Color = RGB(238, 243, 251)
     ws.Rows(2).RowHeight = 22
-    ApplyJqlBorders ws.Range("A2:M2")
+    ApplyJqlBorders ws.Range("A2:N2")
 
     ' Rows 4-6: JQL Query & Scope Control Panel
     ws.Range("A4").Value = "Jira Login Status"
     ws.Range("B4:D4").Merge
-    ws.Range("E4:M4").Merge
+    ws.Range("E4:N4").Merge
     ws.Range("E4").Value = "Credentials stay in RAM only and are shared with Bulk Uploader & Manual Execution."
     ws.Range("E4").Font.Italic = True
     ws.Range("E4").Font.Color = RGB(75, 85, 99)
@@ -154,7 +156,7 @@ Public Sub BuildJqlAuditSheetInternal(ByVal showDoneMsg As Boolean)
     ws.Range("B5:H5").Merge
     ws.Range("B5").Value = ""
     ws.Range("B5").WrapText = True
-    ws.Range("I5:M5").Merge
+    ws.Range("I5:N5").Merge
     ws.Range("I5").Value = "Supports BOTH Jira JQL & Zephyr ZQL (e.g. project=""PROJ"" AND cycleId = 12345 AND executionStatus=""PASS"")"
     ws.Range("I5").Font.Italic = True
     ws.Range("I5").Font.Color = RGB(75, 85, 99)
@@ -166,20 +168,20 @@ Public Sub BuildJqlAuditSheetInternal(ByVal showDoneMsg As Boolean)
     ws.Range("D6").Value = 25
     ws.Range("E6").Value = "Max Files / Case"
     ws.Range("F6").Value = 10
-    ws.Range("G6:M6").Merge
+    ws.Range("G6:N6").Merge
     ws.Range("G6").Value = "Audit Status: Ready"
     ws.Range("G6").Font.Bold = True
     ws.Range("G6").Font.Color = RGB(31, 56, 100)
 
     ws.Range("A4:A6,C6,E6").Font.Bold = True
     ws.Range("A4:A6,C6,E6").Interior.Color = RGB(217, 225, 242)
-    ws.Range("B4:D4,G6:M6").Interior.Color = RGB(241, 245, 249)
+    ws.Range("B4:D4,G6:N6").Interior.Color = RGB(241, 245, 249)
     ws.Range("B5:H5,B6,D6,F6").Interior.Color = RGB(255, 253, 231)
-    ApplyJqlBorders ws.Range("A4:M6")
+    ApplyJqlBorders ws.Range("A4:N6")
     ws.Rows(4).RowHeight = 22
     ws.Rows(5).RowHeight = 36
     ws.Rows(6).RowHeight = 22
-    ws.Range("A4:M6").VerticalAlignment = xlCenter
+    ws.Range("A4:N6").VerticalAlignment = xlCenter
 
     On Error Resume Next
     ws.Range("B6").Validation.Delete
@@ -208,18 +210,19 @@ Public Sub BuildJqlAuditSheetInternal(ByVal showDoneMsg As Boolean)
     AddJqlBtn ws, "btnJqlStart", "Back to Start ->", "EF_GoToStartSheet", 959, bt, 115, 26, RGB(79, 70, 229)
 
     ' Row 10: Results Table Headers
-    ws.Range("A10:M10").Value = Array( _
+    ws.Range("A10:N10").Value = Array( _
         "Timestamp", "Jira Issue Key", "Test Case Summary", "Execution ID", _
         "Total Steps", "Attachment Source", "File Type", "Evidence File", _
-        "Relevance Verdict", "Score (%)", "Matched Step(s)", "AI Analysis / Reason", "Missing / Gaps" _
+        "Relevance Verdict", "Score (%)", "Matched Step(s)", "AI Analysis / Reason", _
+        "Missing / Gaps", "How to Improve Relevance (<70%)" _
     )
-    With ws.Range("A10:M10")
+    With ws.Range("A10:N10")
         .Interior.Color = RGB(217, 225, 242)
         .Font.Color = RGB(31, 56, 100)
         .Font.Bold = True
         .VerticalAlignment = xlCenter
     End With
-    ApplyJqlBorders ws.Range("A10:M10")
+    ApplyJqlBorders ws.Range("A10:N10")
     ws.Rows(10).RowHeight = 24
 
     AddJqlVerdictFormatting ws.Range("I11:I5000")
@@ -235,8 +238,9 @@ Public Sub BuildJqlAuditSheetInternal(ByVal showDoneMsg As Boolean)
     ws.Columns("I").ColumnWidth = 20
     ws.Columns("J").ColumnWidth = 10
     ws.Columns("K").ColumnWidth = 18
-    ws.Columns("L").ColumnWidth = 46
-    ws.Columns("M").ColumnWidth = 36
+    ws.Columns("L").ColumnWidth = 44
+    ws.Columns("M").ColumnWidth = 34
+    ws.Columns("N").ColumnWidth = 44
 
     On Error Resume Next
     ws.Activate
@@ -246,7 +250,7 @@ Public Sub BuildJqlAuditSheetInternal(ByVal showDoneMsg As Boolean)
         ActiveWindow.ScrollRow = 11
         ActiveWindow.ScrollColumn = 1
     End If
-    ws.Range("A10:M10").AutoFilter
+    ws.Range("A10:N10").AutoFilter
     ws.Range("B5").Select
     On Error GoTo ErrHandler
 
@@ -277,7 +281,8 @@ Public Sub AppendJqlAuditRow( _
     ByVal ScoreVal As Variant, _
     ByVal MatchedSteps As String, _
     ByVal Reason As String, _
-    ByVal Gaps As String _
+    ByVal Gaps As String, _
+    Optional ByVal ImprovementTip As String = "-" _
 )
     On Error Resume Next
     Dim ws As Worksheet
@@ -285,6 +290,15 @@ Public Sub AppendJqlAuditRow( _
 
     Set ws = EnsureJqlAuditSheet()
     If ws.Range("A10").Value = "" Then BuildJqlAuditSheetInternal False
+    ' Auto-add Column N header on existing JQLAudit sheets without requiring rebuild
+    If Trim$(CStr(ws.Range("N10").Value)) = "" Then
+        ws.Range("N10").Value = "How to Improve Relevance (<70%)"
+        ws.Range("N10").Interior.Color = RGB(217, 225, 242)
+        ws.Range("N10").Font.Color = RGB(31, 56, 100)
+        ws.Range("N10").Font.Bold = True
+        ws.Columns("N").ColumnWidth = 44
+        ApplyJqlBorders ws.Range("N10")
+    End If
 
     nextRow = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row + 1
     If nextRow < 11 Then nextRow = 11
@@ -302,10 +316,15 @@ Public Sub AppendJqlAuditRow( _
     ws.Cells(nextRow, 11).Value = MatchedSteps
     ws.Cells(nextRow, 12).Value = Reason
     ws.Cells(nextRow, 13).Value = Gaps
+    ws.Cells(nextRow, 14).Value = IIf(Trim$(ImprovementTip) = "", "-", ImprovementTip)
 
-    ws.Range(ws.Cells(nextRow, 1), ws.Cells(nextRow, 13)).WrapText = True
-    ws.Range(ws.Cells(nextRow, 1), ws.Cells(nextRow, 13)).VerticalAlignment = xlTop
-    ApplyJqlBorders ws.Range(ws.Cells(nextRow, 1), ws.Cells(nextRow, 13))
+    If Trim$(ImprovementTip) <> "" And Trim$(ImprovementTip) <> "-" Then
+        ws.Cells(nextRow, 14).Interior.Color = RGB(255, 251, 235)
+    End If
+
+    ws.Range(ws.Cells(nextRow, 1), ws.Cells(nextRow, 14)).WrapText = True
+    ws.Range(ws.Cells(nextRow, 1), ws.Cells(nextRow, 14)).VerticalAlignment = xlTop
+    ApplyJqlBorders ws.Range(ws.Cells(nextRow, 1), ws.Cells(nextRow, 14))
     ws.Rows(nextRow).EntireRow.AutoFit
     If ws.Rows(nextRow).RowHeight < 22 Then ws.Rows(nextRow).RowHeight = 22
 End Sub

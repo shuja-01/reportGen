@@ -188,6 +188,7 @@ Private Sub AuditSingleTestCase( _
     Dim matchedSteps As String
     Dim reason As String
     Dim gaps As String
+    Dim improvementTip As String
     Dim seenNames As Object
 
     issueKey = CStr(IssueObj("key"))
@@ -210,7 +211,8 @@ Private Sub AuditSingleTestCase( _
         NoEvidenceCount = NoEvidenceCount + 1
         AppendJqlAuditRow issueKey, summaryText, primaryExecId, stepCount, "None", "NONE", _
                           "(No evidence attached)", "NO EVIDENCE", 0, "None", _
-                          "No attachments found for scope: " & ScopeMode, "Attach test execution evidence."
+                          "No attachments found for scope: " & ScopeMode, "Attach test execution evidence.", _
+                          "Capture and attach screenshots, logs, or output docs proving each Zephyr test step."
         Exit Sub
     End If
 
@@ -231,7 +233,8 @@ Private Sub AuditSingleTestCase( _
         If fCat = "OTHER" Then
             AppendJqlAuditRow issueKey, summaryText, CStr(att("execId")), stepCount, CStr(att("source")), _
                               "OTHER", fName, "UNSUPPORTED", "", "None", _
-                              "Unsupported file type (supports Images, Word, Excel, Text/Logs, PDF)", "None"
+                              "Unsupported file type (supports Images, Word, Excel, Text/Logs, PDF)", "None", _
+                              "Convert or attach evidence as PNG/JPG, Word (.docx), Excel (.xlsx), PDF, or TXT/LOG."
             GoTo NextAtt
         End If
 
@@ -239,7 +242,8 @@ Private Sub AuditSingleTestCase( _
         If fSize > MAX_DOWNLOAD_BYTES Then
             AppendJqlAuditRow issueKey, summaryText, CStr(att("execId")), stepCount, CStr(att("source")), _
                               fCat, fName, "SKIPPED", "", "None", _
-                              "File size exceeds 15 MB download limit (" & Format$(fSize / 1048576#, "0.0") & " MB)", "None"
+                              "File size exceeds 15 MB download limit (" & Format$(fSize / 1048576#, "0.0") & " MB)", "None", _
+                              "Compress or split the evidence file under 15 MB so it can be audited."
             GoTo NextAtt
         End If
 
@@ -251,13 +255,15 @@ Private Sub AuditSingleTestCase( _
         If Not DownloadAttachmentToFile(JiraUrl, sUsernameInput, sPasswordInput, att, localPath, dlErr) Then
             If gJqlAuditCancelRequested Then Exit For
             AppendJqlAuditRow issueKey, summaryText, CStr(att("execId")), stepCount, CStr(att("source")), _
-                              fCat, fName, "DOWNLOAD ERROR", "", "None", dlErr, "Verify attachment permissions or retry"
+                              fCat, fName, "DOWNLOAD ERROR", "", "None", dlErr, "Verify attachment permissions or retry", _
+                              "Verify the attachment opens in Jira/Zephyr or re-upload the evidence file."
             GoTo NextAtt
         End If
 
+        improvementTip = "-"
         AnalyzeEvidenceFileWithAi issueKey, contextText, localPath, _
             "Attached in " & CStr(att("source")) & " (Exec ID: " & CStr(att("execId")) & ")", _
-            verdict, score, matchedSteps, reason, gaps
+            verdict, score, matchedSteps, reason, gaps, improvementTip
 
         On Error Resume Next
         If Dir$(localPath) <> "" Then Kill localPath
@@ -271,7 +277,7 @@ Private Sub AuditSingleTestCase( _
         End Select
 
         AppendJqlAuditRow issueKey, summaryText, CStr(att("execId")), stepCount, CStr(att("source")), _
-                          fCat, fName, verdict, score, matchedSteps, reason, gaps
+                          fCat, fName, verdict, score, matchedSteps, reason, gaps, improvementTip
 NextAtt:
         DoEvents
     Next att

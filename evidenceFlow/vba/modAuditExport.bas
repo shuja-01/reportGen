@@ -172,6 +172,7 @@ Public Function CollectAuditReportModel(ByVal SheetName As String) As Object
             rowDict("matchedSteps") = Trim$(CStr(ws.Cells(r, 11).Value))
             rowDict("reason") = Trim$(CStr(ws.Cells(r, 12).Value))
             rowDict("gaps") = Trim$(CStr(ws.Cells(r, 13).Value))
+            rowDict("improvement") = Trim$(CStr(ws.Cells(r, 14).Value))
         Else
             rowDict("timestamp") = Trim$(CStr(ws.Cells(r, 1).Value))
             rowDict("source") = Trim$(CStr(ws.Cells(r, 2).Value))
@@ -184,6 +185,7 @@ Public Function CollectAuditReportModel(ByVal SheetName As String) As Object
             rowDict("matchedSteps") = Trim$(CStr(ws.Cells(r, 9).Value))
             rowDict("reason") = Trim$(CStr(ws.Cells(r, 10).Value))
             rowDict("gaps") = Trim$(CStr(ws.Cells(r, 11).Value))
+            rowDict("improvement") = "-"
             rowDict("execId") = "-"
             rowDict("fileType") = ExtractModeTypeLabel(CStr(rowDict("source")))
         End If
@@ -400,7 +402,7 @@ Public Function BuildFullHtmlReport(ByVal model As Object, ByVal ForWordDoc As B
         h = h & "<p style='color:#166534;font-weight:bold;'>No gaps or non-relevant evidences detected. All audited evidences matched test steps.</p>"
     Else
         h = h & "<table class='data'><tr><th>Jira Key</th><th>Evidence File</th><th>Type</th>" & _
-            "<th>Verdict</th><th>Score</th><th>AI Reason</th><th>Missing / Gaps</th></tr>"
+            "<th>Verdict</th><th>Score</th><th>AI Reason</th><th>Missing / Gaps</th><th>How to Improve (&lt;70%)</th></tr>"
         For Each rowDict In model("gaps")
             h = h & "<tr><td>" & FormatJiraKeyLink(jiraUrl, CStr(rowDict("issueKey"))) & "</td>" & _
                 "<td>" & HtmlEsc(CStr(rowDict("fileName"))) & "</td>" & _
@@ -408,7 +410,8 @@ Public Function BuildFullHtmlReport(ByVal model As Object, ByVal ForWordDoc As B
                 "<td>" & FormatVerdictBadge(CStr(rowDict("verdict"))) & "</td>" & _
                 "<td>" & HtmlEsc(CStr(rowDict("scoreRaw"))) & "</td>" & _
                 "<td>" & HtmlEsc(CStr(rowDict("reason"))) & "</td>" & _
-                "<td>" & HtmlEsc(CStr(rowDict("gaps"))) & "</td></tr>"
+                "<td>" & HtmlEsc(CStr(rowDict("gaps"))) & "</td>" & _
+                "<td style='background:#FFFBEB;'>" & HtmlEsc(IIf(CStr(rowDict("improvement")) = "", "-", CStr(rowDict("improvement")))) & "</td></tr>"
         Next rowDict
         h = h & "</table>"
     End If

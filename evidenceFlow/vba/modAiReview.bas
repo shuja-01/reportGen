@@ -36,7 +36,8 @@ Public Function AnalyzeEvidenceFileWithAi( _
     ByRef OutScore As Long, _
     ByRef OutMatchedSteps As String, _
     ByRef OutReason As String, _
-    ByRef OutGaps As String _
+    ByRef OutGaps As String, _
+    Optional ByRef OutImprovement As String = "" _
 ) As Boolean
     On Error GoTo ErrHandler
 
@@ -68,6 +69,7 @@ Public Function AnalyzeEvidenceFileWithAi( _
     OutMatchedSteps = ""
     OutReason = ""
     OutGaps = ""
+    OutImprovement = ""
     tempDir = ""
 
     category = GetEvidenceCategory(FilePath)
@@ -150,12 +152,13 @@ Public Function AnalyzeEvidenceFileWithAi( _
 
     sysPrompt = "You are a strict QA Test Evidence Auditor. Compare the provided test evidence (" & category & " file" & _
                 IIf(imgItemsJson <> "", " including image(s)", "") & ") against the Jira Test Case and Zephyr Test Steps. " & _
-                "Reply using ONLY these exact 5 lines (no markdown, no extra text):" & vbCrLf & _
+                "Reply using ONLY these exact 6 lines (no markdown, no extra text):" & vbCrLf & _
                 "VERDICT: RELEVANT or PARTIALLY RELEVANT or NOT RELEVANT" & vbCrLf & _
                 "SCORE: <integer 0 to 100>" & vbCrLf & _
                 "MATCHED_STEPS: <e.g. Step 1, Step 2 or None>" & vbCrLf & _
                 "REASON: <one concise sentence explaining what the evidence shows vs the test case/steps>" & vbCrLf & _
-                "GAPS: <missing evidence or mismatch, or None>"
+                "GAPS: <missing evidence or mismatch, or None>" & vbCrLf & _
+                "IMPROVEMENT: <if SCORE < 70, give 1-2 specific actionable instructions on what screenshots/logs/data the tester should add to raise relevance above 70%; if SCORE >= 70, write None>"
 
     userPrompt = TestContextText & vbCrLf & _
                  "Evidence File: " & GetManualFileName(FilePath) & " (Type: " & category & ")" & vbCrLf & _
@@ -281,6 +284,7 @@ Public Function AnalyzeEvidenceFileWithAi( _
     End If
 
     ParseStructuredAiReply aiContent, OutVerdict, OutScore, OutMatchedSteps, OutReason, OutGaps
+    OutImprovement = ExtractImprovementAdvice(aiContent, OutScore, OutGaps)
     AnalyzeEvidenceFileWithAi = True
 
 CleanExit:

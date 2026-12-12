@@ -188,7 +188,8 @@ Private Function BuildOutlookSafeEmailHtml(ByVal model As Object) As String
             "<th style='border:1px solid #FCA5A5;padding:5px;text-align:left;'>Jira Key</th>" & _
             "<th style='border:1px solid #FCA5A5;padding:5px;text-align:left;'>Evidence File</th>" & _
             "<th style='border:1px solid #FCA5A5;padding:5px;text-align:left;'>Verdict</th>" & _
-            "<th style='border:1px solid #FCA5A5;padding:5px;text-align:left;'>Gap / Missing Evidence</th></tr>"
+            "<th style='border:1px solid #FCA5A5;padding:5px;text-align:left;'>Gap / Missing Evidence</th>" & _
+            "<th style='border:1px solid #FCA5A5;padding:5px;text-align:left;'>How to Improve (&lt;70%)</th></tr>"
 
         shownGaps = 0
         For Each rowDict In model("gaps")
@@ -198,7 +199,8 @@ Private Function BuildOutlookSafeEmailHtml(ByVal model As Object) As String
                 "<td style='border:1px solid #E2E8F0;padding:5px;'>" & FormatJiraKeyLink(jiraUrl, CStr(rowDict("issueKey"))) & "</td>" & _
                 "<td style='border:1px solid #E2E8F0;padding:5px;'>" & HtmlEsc(CStr(rowDict("fileName"))) & "</td>" & _
                 "<td style='border:1px solid #E2E8F0;padding:5px;'>" & FormatVerdictBadge(CStr(rowDict("verdict"))) & "</td>" & _
-                "<td style='border:1px solid #E2E8F0;padding:5px;'>" & HtmlEsc(CStr(rowDict("gaps"))) & "</td></tr>"
+                "<td style='border:1px solid #E2E8F0;padding:5px;'>" & HtmlEsc(CStr(rowDict("gaps"))) & "</td>" & _
+                "<td style='border:1px solid #E2E8F0;padding:5px;background:#FFFBEB;'>" & HtmlEsc(IIf(CStr(rowDict("improvement")) = "", "-", CStr(rowDict("improvement")))) & "</td></tr>"
         Next rowDict
         h = h & "</table>"
         If model("gaps").Count > 25 Then

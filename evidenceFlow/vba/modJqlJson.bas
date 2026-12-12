@@ -335,3 +335,45 @@ Public Function ExtractTopLevelJsonScalar(ByVal ObjJson As String, ByVal KeyName
         End If
     Next i
 End Function
+
+' -----------------------------------------------------------------------------
+' Extract actionable IMPROVEMENT advice from structured AI reply (for Score < 70)
+' Kept outside modAiConfig so corporate hardcoded AI credentials stay untouched.
+' -----------------------------------------------------------------------------
+Public Function ExtractImprovementAdvice( _
+    ByVal AiContent As String, _
+    ByVal ScoreVal As Long, _
+    ByVal GapsText As String _
+) As String
+    Dim lines() As String
+    Dim i As Long
+    Dim ln As String
+    Dim uLn As String
+    Dim tip As String
+
+    If ScoreVal >= 70 Then
+        ExtractImprovementAdvice = "-"
+        Exit Function
+    End If
+
+    AiContent = Replace$(Replace$(AiContent, vbCrLf, vbLf), vbCr, vbLf)
+    lines = Split(AiContent, vbLf)
+    For i = LBound(lines) To UBound(lines)
+        ln = Replace$(Trim$(lines(i)), "**", "")
+        uLn = UCase$(ln)
+        If Left$(uLn, 12) = "IMPROVEMENT:" Then
+            tip = Trim$(Mid$(ln, 13))
+            Exit For
+        End If
+    Next i
+
+    If tip = "" Or UCase$(tip) = "NONE" Or UCase$(tip) = "N/A" Then
+        If Trim$(GapsText) <> "" And UCase$(Trim$(GapsText)) <> "NONE" Then
+            tip = "Capture and attach evidence specifically covering: " & Trim$(GapsText)
+        Else
+            tip = "Attach clearer screenshots, logs, or data showing each expected test step and output."
+        End If
+    End If
+
+    ExtractImprovementAdvice = tip
+End Function
